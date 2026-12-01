@@ -75,7 +75,7 @@
     }
     .controls-row {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
       gap: 0.85rem;
       align-items: end;
     }
@@ -201,6 +201,14 @@
       </label>
 
       <label class="field">
+        <span>Direction</span>
+        <select id="dirSelect">
+          <option value="forward" selected>Forward</option>
+          <option value="reverse">Reverse (Backwards)</option>
+        </select>
+      </label>
+
+      <label class="field">
         <span>Gain</span>
         <input type="number" id="gainInput" value="0.8" min="0.05" max="2.0" step="0.05" />
       </label>
@@ -233,6 +241,7 @@
     const fileNameEl = document.getElementById("fileName");
     const rpmSelect = document.getElementById("rpmSelect");
     const srSelect = document.getElementById("srSelect");
+    const dirSelect = document.getElementById("dirSelect");
     const gainInput = document.getElementById("gainInput");
     const loopCheck = document.getElementById("loopCheck");
     const btnPlay = document.getElementById("btnPlay");
@@ -264,6 +273,24 @@
       if (csvInput.files.length) loadCsvFile(csvInput.files[0]);
     });
 
+    function refreshWaveform() {
+      if (!parsedPoints || !parsedPoints.length) return;
+      const { left, right } = extractChannels(parsedPoints);
+      if (dirSelect.value === "reverse") {
+        left.reverse();
+        right.reverse();
+      }
+      drawWaveform(left, right);
+    }
+
+    dirSelect.addEventListener("change", () => {
+      stopPlayback();
+      refreshWaveform();
+      if (parsedPoints && parsedPoints.length) {
+        setStatus(`Direction set to ${dirSelect.value}. Ready to play.`, "");
+      }
+    });
+
     async function loadCsvFile(file) {
       stopPlayback();
       fileNameEl.textContent = file.name;
@@ -273,8 +300,7 @@
         parsedPoints = parseGrooveCsv(text, parseFloat(rpmSelect.value));
         if (!parsedPoints.length) throw new Error("No numeric rows found in CSV.");
 
-        const { left, right } = extractChannels(parsedPoints);
-        drawWaveform(left, right);
+        refreshWaveform();
         btnPlay.disabled = false;
         const dur = parsedPoints[parsedPoints.length - 1].t;
         setStatus(`Loaded ${parsedPoints.length} points (${dur.toFixed(3)} s). Ready to play.`, "ok");
@@ -388,7 +414,7 @@
       return values[lo] * (1 - frac) + values[hi] * frac;
     }
 
-    function buildAudioBuffer(ctx, rows, sampleRate, gain) {
+    function buildAudioBuffer(ctx, rows, sampleRate, gain, reverse = false) {
       const { left, right } = extractChannels(rows);
       const times = rows.map((p) => p.t);
       const totalSec = Math.max(0.05, times[times.length - 1]);
@@ -400,8 +426,9 @@
 
       for (let i = 0; i < length; i++) {
         const t = i / sampleRate;
-        chL[i] = Math.max(-1, Math.min(1, interpAtTime(times, left, t) * gain));
-        chR[i] = Math.max(-1, Math.min(1, interpAtTime(times, right, t) * gain));
+        const outIdx = reverse ? length - 1 - i : i;
+        chL[outIdx] = Math.max(-1, Math.min(1, interpAtTime(times, left, t) * gain));
+        chR[outIdx] = Math.max(-1, Math.min(1, interpAtTime(times, right, t) * gain));
       }
       return buf;
     }
@@ -464,7 +491,8 @@
 
       const sr = parseInt(srSelect.value, 10);
       const gain = Math.max(0.01, parseFloat(gainInput.value) || 0.8);
-      const buffer = buildAudioBuffer(audioCtx, parsedPoints, sr, gain);
+      const isReverse = dirSelect.value === "reverse";
+      const buffer = buildAudioBuffer(audioCtx, parsedPoints, sr, gain, isReverse);
 
       const src = audioCtx.createBufferSource();
       src.buffer = buffer;
@@ -480,7 +508,7 @@
       currentSource = src;
       btnStop.disabled = false;
       setStatus(
-        `Playing ${buffer.duration.toFixed(3)} s (${src.loop ? "looping" : "once"})…`,
+        `Playing ${isReverse ? "in reverse " : ""}${buffer.duration.toFixed(3)} s (${src.loop ? "looping" : "once"})…`,
         "ok"
       );
     });
