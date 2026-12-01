@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Groove CSV → Audio Player</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #1a1d24;
+      --border: #2a2f3a;
+      --text: #e8eaed;
+      --muted: #9aa0a6;
+      --accent: #e8a838;
+      --accent-dim: #c48a2a;
+      --stereo-l: #56b6ff;
+      --stereo-r: #ff7b72;
+      --success: #3dd68c;
+      --danger: #f07178;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 1.5rem;
+    }
+    .card {
+      width: 100%;
+      max-width: 720px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.15rem;
+    }
+    h1 {
+      font-size: 1.2rem;
+      font-weight: 600;
+    }
+    .subtitle {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 0.2rem;
+    }
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 1.35rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      background: #12151b;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: #1a1710;
+    }
+    .dropzone.has-file {
+      border-color: var(--success);
+      border-style: solid;
+    }
+    .dropzone input { display: none; }
+    .file-name {
+      font-size: 0.82rem;
+      color: var(--success);
+      margin-top: 0.4rem;
+      word-break: break-all;
+    }
+    .controls-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 0.85rem;
+      align-items: end;
+    }
+    label.field span {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 0.3rem;
+    }
+    label.field select,
+    label.field input[type="number"] {
+      width: 100%;
+      background: #12151b;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.45rem 0.6rem;
+      border-radius: 6px;
+      font-size: 0.88rem;
+    }
+    label.check {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.85rem;
+      padding-bottom: 0.45rem;
+      cursor: pointer;
+    }
+    label.check input {
+      accent-color: var(--accent);
+      width: 15px;
+      height: 15px;
+    }
+    .btn-row {
+      display: flex;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+    }
+    button {
+      appearance: none;
+      border: none;
+      border-radius: 7px;
+      padding: 0.58rem 1rem;
+      font-size: 0.9rem;
+      font-weight: 560;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #1a1205;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-dim);
+    }
+    .btn-secondary {
+      background: #2a2f3a;
+      color: var(--text);
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: #353b48;
+    }
+    .wave-box {
+      background: #12151b;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      height: 110px;
+      overflow: hidden;
+    }
+    .wave-box canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .legend {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+    .l-col { color: var(--stereo-l); }
+    .r-col { color: var(--stereo-r); }
+    .status {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .status.ok { color: var(--success); }
+    .status.err { color: var(--danger); }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div>
+      <h1>Groove CSV → Audio Player</h1>
+      <p class="subtitle">Load a record geometry CSV and play back its encoded stereo track</p>
+    </div>
+
+    <div class="dropzone" id="dropzone">
+      <input type="file" id="csvInput" accept=".csv,text/csv" />
+      <div>Drop a groove <strong>.csv</strong> file here or click to choose</div>
+      <div class="file-name" id="fileName"></div>
+    </div>
+
+    <div class="controls-row">
+      <label class="field">
+        <span>Playback RPM (if no time_s)</span>
+        <select id="rpmSelect">
+          <option value="33.333333333333336" selected>33⅓ RPM (1.80 s / rev)</option>
+          <option value="45">45 RPM (1.33 s / rev)</option>
+          <option value="78">78 RPM (0.77 s / rev)</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Output sample rate (Hz)</span>
+        <select id="srSelect">
+          <option value="44100" selected>44100 Hz</option>
+          <option value="48000">48000 Hz</option>
+          <option value="22050">22050 Hz</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Gain</span>
+        <input type="number" id="gainInput" value="0.8" min="0.05" max="2.0" step="0.05" />
+      </label>
+
+      <label class="check">
+        <input type="checkbox" id="loopCheck" checked />
+        <span>Loop playback</span>
+      </label>
+    </div>
+
+    <div class="wave-box">
+      <canvas id="waveCanvas"></canvas>
+    </div>
+    <div class="legend">
+      <span class="l-col">● Left channel</span>
+      <span class="r-col">● Right channel</span>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn-primary" id="btnPlay" disabled>Play track</button>
+      <button class="btn-secondary" id="btnStop" disabled>Stop</button>
+    </div>
+
+    <div class="status" id="status">Select or drop a .csv file to load track data.</div>
+  </div>
+
+  <script>
+    const dropzone = document.getElementById("dropzone");
+    const csvInput = document.getElementById("csvInput");
+    const fileNameEl = document.getElementById("fileName");
+    const rpmSelect = document.getElementById("rpmSelect");
+    const srSelect = document.getElementById("srSelect");
+    const gainInput = document.getElementById("gainInput");
+    const loopCheck = document.getElementById("loopCheck");
+    const btnPlay = document.getElementById("btnPlay");
+    const btnStop = document.getElementById("btnStop");
+    const statusEl = document.getElementById("status");
+    const waveCanvas = document.getElementById("waveCanvas");
+
+    let audioCtx = null;
+    let currentSource = null;
+    let parsedPoints = null;
+
+    function setStatus(msg, cls = "") {
+      statusEl.textContent = msg;
+      statusEl.className = "status " + cls;
+    }
+
+    dropzone.addEventListener("click", () => csvInput.click());
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer.files.length) loadCsvFile(e.dataTransfer.files[0]);
+    });
+    csvInput.addEventListener("change", () => {
+      if (csvInput.files.length) loadCsvFile(csvInput.files[0]);
+    });
+
+    async function loadCsvFile(file) {
+      stopPlayback();
+      fileNameEl.textContent = file.name;
+      dropzone.classList.add("has-file");
+      try {
+        const text = await file.text();
+        parsedPoints = parseGrooveCsv(text, parseFloat(rpmSelect.value));
+        if (!parsedPoints.length) throw new Error("No numeric rows found in CSV.");
+
+        const { left, right } = extractChannels(parsedPoints);
+        drawWaveform(left, right);
+        btnPlay.disabled = false;
+        const dur = parsedPoints[parsedPoints.length - 1].t;
+        setStatus(`Loaded ${parsedPoints.length} points (${dur.toFixed(3)} s). Ready to play.`, "ok");
+      } catch (err) {
+        parsedPoints = null;
+        btnPlay.disabled = true;
+        btnStop.disabled = true;
+        setStatus("Error reading CSV: " + err.message, "err");
+      }
+    }
+
+    function parseGrooveCsv(text, rpm) {
+      const lines = text
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l.length > 0);
+      if (lines.length < 2) return [];
+
+      const headers = lines[0].split(",").map((h) => h.trim());
+      const col = (name) => headers.indexOf(name);
+
+      const iStep = col("step");
+      const iTime = col("time_s");
+      const iDeg = col("angle_deg");
+      const iLeft = col("left_norm");
+      const iRight = col("right_norm");
+      const iDepth = col("depth_mm");
+      const iZ = col("z_trough_mm");
+
+      const secPerRev = 60 / (rpm || 100 / 3);
+      const rows = [];
+
+      for (let r = 1; r < lines.length; r++) {
+        const parts = lines[r].split(",").map((v) => v.trim());
+        if (parts.length < headers.length) continue;
+
+        const num = (idx) => (idx >= 0 ? parseFloat(parts[idx]) : NaN);
+        const stepVal = Number.isFinite(num(iStep)) ? num(iStep) : r - 1;
+
+        let tVal = num(iTime);
+        if (!Number.isFinite(tVal)) {
+          if (Number.isFinite(num(iDeg))) {
+            tVal = (num(iDeg) / 360) * secPerRev;
+          } else {
+            tVal = (stepVal / Math.max(1, lines.length - 1)) * secPerRev;
+          }
+        }
+
+        rows.push({
+          t: tVal,
+          l: num(iLeft),
+          r: num(iRight),
+          depth: num(iDepth),
+          z: num(iZ),
+        });
+      }
+
+      rows.sort((a, b) => a.t - b.t);
+      if (rows.length > 1) {
+        const t0 = rows[0].t;
+        for (const row of rows) row.t = Math.max(0, row.t - t0);
+      }
+      return rows;
+    }
+
+    function normalizeSeries(arr) {
+      let maxAbs = 0;
+      for (let i = 0; i < arr.length; i++) {
+        const a = Math.abs(arr[i]);
+        if (a > maxAbs) maxAbs = a;
+      }
+      if (maxAbs < 1e-9) return arr.map(() => 0);
+      return arr.map((v) => v / maxAbs);
+    }
+
+    function extractChannels(rows) {
+      const hasLR = rows.every((p) => Number.isFinite(p.l) && Number.isFinite(p.r));
+      if (hasLR) {
+        return {
+          left: normalizeSeries(rows.map((p) => p.l)),
+          right: normalizeSeries(rows.map((p) => p.r)),
+        };
+      }
+
+      const rawSig = rows.map((p) => {
+        if (Number.isFinite(p.depth)) return p.depth;
+        if (Number.isFinite(p.z)) return -p.z;
+        return 0;
+      });
+      const mean = rawSig.reduce((acc, v) => acc + v, 0) / Math.max(1, rawSig.length);
+      const centered = normalizeSeries(rawSig.map((v) => v - mean));
+      return { left: centered, right: centered.slice() };
+    }
+
+    function interpAtTime(times, values, t) {
+      const n = times.length;
+      if (n === 0) return 0;
+      if (t <= times[0]) return values[0];
+      if (t >= times[n - 1]) return values[n - 1];
+
+      let lo = 0;
+      let hi = n - 1;
+      while (lo + 1 < hi) {
+        const mid = (lo + hi) >> 1;
+        if (times[mid] <= t) lo = mid;
+        else hi = mid;
+      }
+      const span = times[hi] - times[lo];
+      if (span <= 1e-12) return values[lo];
+      const frac = (t - times[lo]) / span;
+      return values[lo] * (1 - frac) + values[hi] * frac;
+    }
+
+    function buildAudioBuffer(ctx, rows, sampleRate, gain) {
+      const { left, right } = extractChannels(rows);
+      const times = rows.map((p) => p.t);
+      const totalSec = Math.max(0.05, times[times.length - 1]);
+      const length = Math.max(1, Math.ceil(totalSec * sampleRate));
+
+      const buf = ctx.createBuffer(2, length, sampleRate);
+      const chL = buf.getChannelData(0);
+      const chR = buf.getChannelData(1);
+
+      for (let i = 0; i < length; i++) {
+        const t = i / sampleRate;
+        chL[i] = Math.max(-1, Math.min(1, interpAtTime(times, left, t) * gain));
+        chR[i] = Math.max(-1, Math.min(1, interpAtTime(times, right, t) * gain));
+      }
+      return buf;
+    }
+
+    function drawChannel(ctx, data, w, h, color) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      const step = Math.max(1, Math.floor(data.length / w));
+      for (let x = 0; x < w; x++) {
+        let min = 1, max = -1;
+        const start = x * step;
+        for (let i = 0; i < step && start + i < data.length; i++) {
+          const v = data[start + i];
+          if (v < min) min = v;
+          if (v > max) max = v;
+        }
+        const y1 = (1 - max) * 0.5 * h;
+        const y2 = (1 - min) * 0.5 * h;
+        ctx.moveTo(x, y1);
+        ctx.lineTo(x, y2);
+      }
+      ctx.stroke();
+    }
+
+    function drawWaveform(left, right) {
+      const dpr = window.devicePixelRatio || 1;
+      const w = waveCanvas.clientWidth || 640;
+      const h = waveCanvas.clientHeight || 110;
+      waveCanvas.width = w * dpr;
+      waveCanvas.height = h * dpr;
+      const ctx = waveCanvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = "#12151b";
+      ctx.fillRect(0, 0, w, h);
+      drawChannel(ctx, left, w, h, "#56b6ff");
+      drawChannel(ctx, right, w, h, "#ff7b72");
+    }
+
+    function stopPlayback() {
+      if (currentSource) {
+        currentSource.onended = null;
+        try { currentSource.stop(); } catch (_) {}
+        currentSource.disconnect();
+        currentSource = null;
+      }
+      btnStop.disabled = true;
+    }
+
+    btnPlay.addEventListener("click", async () => {
+      if (!parsedPoints || !parsedPoints.length) return;
+      stopPlayback();
+
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === "suspended") {
+        await audioCtx.resume();
+      }
+
+      const sr = parseInt(srSelect.value, 10);
+      const gain = Math.max(0.01, parseFloat(gainInput.value) || 0.8);
+      const buffer = buildAudioBuffer(audioCtx, parsedPoints, sr, gain);
+
+      const src = audioCtx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = loopCheck.checked;
+      src.connect(audioCtx.destination);
+      src.onended = () => {
+        if (!src.loop) {
+          btnStop.disabled = true;
+          setStatus("Playback finished.", "ok");
+        }
+      };
+      src.start();
+      currentSource = src;
+      btnStop.disabled = false;
+      setStatus(
+        `Playing ${buffer.duration.toFixed(3)} s (${src.loop ? "looping" : "once"})…`,
+        "ok"
+      );
+    });
+
+    btnStop.addEventListener("click", () => {
+      stopPlayback();
+      setStatus("Stopped.", "");
+    });
+  </script>
+</body>
+</html>
