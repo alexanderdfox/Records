@@ -61,19 +61,19 @@
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 1.2rem;
+      gap: 1.15rem;
     }
     .section-title {
       font-size: 0.7rem;
       text-transform: uppercase;
       letter-spacing: 0.08em;
       color: var(--muted);
-      margin-bottom: 0.6rem;
+      margin-bottom: 0.55rem;
     }
     .dropzone {
       border: 2px dashed var(--border);
       border-radius: 10px;
-      padding: 1.35rem 1rem;
+      padding: 1.25rem 1rem;
       text-align: center;
       cursor: pointer;
       transition: border-color 0.2s, background 0.2s;
@@ -88,9 +88,9 @@
       border-style: solid;
     }
     .dropzone input { display: none; }
-    .dropzone .icon { font-size: 1.7rem; margin-bottom: 0.35rem; }
+    .dropzone .icon { font-size: 1.65rem; margin-bottom: 0.3rem; }
     .dropzone .label { font-size: 0.9rem; }
-    .dropzone .hint { font-size: 0.75rem; color: var(--muted); margin-top: 0.3rem; }
+    .dropzone .hint { font-size: 0.75rem; color: var(--muted); margin-top: 0.25rem; }
     .file-name {
       font-size: 0.8rem;
       color: var(--success);
@@ -99,7 +99,7 @@
     }
     label.field {
       display: block;
-      margin-bottom: 0.85rem;
+      margin-bottom: 0.8rem;
     }
     label.field span {
       display: block;
@@ -120,6 +120,24 @@
     label.field input[type="range"] {
       width: 100%;
       accent-color: var(--accent);
+    }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      background: #12151b;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 0.55rem 0.7rem;
+      margin-bottom: 0.8rem;
+      font-size: 0.85rem;
+    }
+    .checkbox-row input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      cursor: pointer;
     }
     .range-row {
       display: flex;
@@ -251,7 +269,7 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 0.65rem 0.75rem;
-      line-height: 1.45;
+      line-height: 1.5;
     }
     .meta-box strong { color: var(--text); }
   </style>
@@ -260,7 +278,7 @@
   <header>
     <div>
       <h1>STL Record Player</h1>
-      <p>Load any record STL and play it back in Mono or Stereo</p>
+      <p>Auto-detects circular &amp; spiral grooves · Mono, Stereo &amp; Forever Loop</p>
     </div>
   </header>
 
@@ -272,13 +290,27 @@
           <input type="file" id="fileInput" accept=".stl" />
           <div class="icon">💿</div>
           <div class="label">Drop STL or click to choose</div>
-          <div class="hint">Binary or ASCII STL · mono or stereo grooves</div>
+          <div class="hint">Binary or ASCII STL · circular or spiral grooves</div>
           <div class="file-name" id="fileName"></div>
         </div>
       </div>
 
       <div>
         <div class="section-title">2. Playback &amp; Channels</div>
+        <label class="field">
+          <span>Track path mode</span>
+          <select id="trackMode">
+            <option value="auto" selected>Auto-detect (Circular / Spiral)</option>
+            <option value="spiral">Force Spiral (Outer to Inner)</option>
+            <option value="circular">Force Circular (Closed Ring)</option>
+          </select>
+        </label>
+
+        <div class="checkbox-row">
+          <label for="loopForever">Loop forever</label>
+          <input type="checkbox" id="loopForever" checked />
+        </div>
+
         <label class="field">
           <span>Output mode</span>
           <select id="outputMode">
@@ -322,7 +354,7 @@
       </div>
 
       <div>
-        <div class="section-title">Detected STL Groove Info</div>
+        <div class="section-title">Auto-Detected Groove Info</div>
         <div class="meta-box" id="metaBox">
           No STL loaded yet.
         </div>
@@ -350,7 +382,7 @@
         </div>
         <div class="scope-legend" id="scopeLegend">
           <span><span class="l-tag">● Left (Outer groove)</span> · <span class="r-tag">● Right (Inner groove)</span></span>
-          <span class="m-tag" id="modeBadge">STEREO</span>
+          <span class="m-tag" id="modeBadge">STEREO · LOOP ON</span>
         </div>
       </section>
     </div>
@@ -374,6 +406,8 @@
     const dropzone = document.getElementById("dropzone");
     const fileInput = document.getElementById("fileInput");
     const fileNameEl = document.getElementById("fileName");
+    const trackModeEl = document.getElementById("trackMode");
+    const loopForeverEl = document.getElementById("loopForever");
     const outputModeEl = document.getElementById("outputMode");
     const rpmEl = document.getElementById("rpm");
     const stereoWidthEl = document.getElementById("stereoWidth");
@@ -435,6 +469,7 @@
     stylusGroup.visible = false;
     scene.add(stylusGroup);
 
+    let rawGeometry = null;
     let discMesh = null;
     let grooveInfo = null;
     let audioCtx = null;
@@ -445,6 +480,11 @@
     let playStartOffsetSec = 0;
     let currentDurationSec = 0;
     let synthesizedBuffer = null;
+
+    function updateBadge() {
+      const loopTag = loopForeverEl.checked ? "LOOP ON" : "ONCE";
+      modeBadge.textContent = `${outputModeEl.value.toUpperCase()} · ${loopTag}`;
+    }
 
     function resize() {
       const w = container.clientWidth;
@@ -468,7 +508,11 @@
         turntablePivot.rotation.set(0, -revs * Math.PI * 2, 0);
 
         const progress = currentDurationSec > 0 ? Math.min(1, Math.max(0, posSec / currentDurationSec)) : 0;
-        const trackR = grooveInfo.rMax - progress * (grooveInfo.rMax - grooveInfo.rMin);
+        const isCircular = grooveInfo.effectiveType === "circular";
+        const trackR = isCircular
+          ? grooveInfo.circularRadius
+          : grooveInfo.rMax - progress * (grooveInfo.rMax - grooveInfo.rMin);
+
         stylusGroup.visible = true;
         stylusGroup.position.set(0, grooveInfo.thickness + 1.5, 0);
         tipMesh.position.set(trackR, 2.5, 0);
@@ -500,7 +544,7 @@
     });
 
     outputModeEl.addEventListener("change", () => {
-      modeBadge.textContent = outputModeEl.value.toUpperCase();
+      updateBadge();
       rebuildAudioAndScope(true);
     });
 
@@ -510,6 +554,24 @@
 
     sampleRateEl.addEventListener("change", () => {
       rebuildAudioAndScope(true);
+    });
+
+    trackModeEl.addEventListener("change", () => {
+      if (!rawGeometry) return;
+      grooveInfo = extractGrooveSignals(rawGeometry, trackModeEl.value);
+      renderGrooveMeta();
+      rebuildAudioAndScope(true);
+    });
+
+    loopForeverEl.addEventListener("change", () => {
+      updateBadge();
+      if (activeSource) {
+        activeSource.loop = loopForeverEl.checked;
+      }
+      if (isPlaying) {
+        const cur = getCurrentPositionSec();
+        startPlayback(cur);
+      }
     });
 
     dropzone.addEventListener("click", () => fileInput.click());
@@ -559,16 +621,29 @@
       );
       const a = document.createElement("a");
       a.href = URL.createObjectURL(wavBlob);
-      a.download = `played-record-${outputModeEl.value}.wav`;
+      a.download = `played-record-${grooveInfo.effectiveType}-${outputModeEl.value}.wav`;
       a.click();
       URL.revokeObjectURL(a.href);
-      setStatus(`Exported WAV (${outputModeEl.value}).`, "ok");
+      setStatus(`Exported WAV (${grooveInfo.effectiveType}, ${outputModeEl.value}).`, "ok");
     });
 
-    // ---------- STL Loading & Groove Extraction ----------
+    function renderGrooveMeta() {
+      if (!rawGeometry || !grooveInfo) return;
+      const typeLabel =
+        grooveInfo.effectiveType === "circular"
+          ? `Circular Ring (${grooveInfo.circularRadius.toFixed(1)} mm)`
+          : `Spiral (${grooveInfo.rMin.toFixed(1)} → ${grooveInfo.rMax.toFixed(1)} mm)`;
+      metaBox.innerHTML =
+        `<strong>Triangles:</strong> ${(rawGeometry.attributes.position.count / 3).toLocaleString()}<br />` +
+        `<strong>Detected Track:</strong> ${grooveInfo.detectedType.toUpperCase()} · Using <strong>${typeLabel}</strong><br />` +
+        `<strong>Est. Pitch / Turns:</strong> ${grooveInfo.pitchMm.toFixed(2)} mm · ~${grooveInfo.totalTurns.toFixed(1)} turns<br />` +
+        `<strong>Disc Thickness:</strong> ${grooveInfo.thickness.toFixed(2)} mm`;
+    }
+
+    // ---------- STL Loading & Auto Groove Extraction ----------
     async function loadSTLFile(file) {
       stopPlayback(0);
-      setStatus("Parsing STL geometry…", "working");
+      setStatus("Auto-finding grooves & parsing STL…", "working");
       fileNameEl.textContent = file.name;
       dropzone.classList.add("has-file");
 
@@ -578,15 +653,12 @@
         const geo = loader.parse(buffer);
         geo.computeBoundingBox();
 
-        // Normalize orientation so disc thickness axis maps to +Z in geometry space,
-        // then rotate discMesh by -PI/2 around X so thickness becomes world +Y (spindle axis).
         let bb = geo.boundingBox;
         const sx = bb.max.x - bb.min.x;
         const sy = bb.max.y - bb.min.y;
         const sz = bb.max.z - bb.min.z;
 
         if (sy < sx && sy < sz) {
-          // If Y is thinnest, rotate so thickness is along Z
           geo.rotateX(Math.PI / 2);
           geo.computeBoundingBox();
           bb = geo.boundingBox;
@@ -597,6 +669,7 @@
         const zMin = bb.min.z;
         geo.translate(-cx, -cy, -zMin);
         geo.computeVertexNormals();
+        rawGeometry = geo;
 
         if (discMesh) {
           turntablePivot.remove(discMesh);
@@ -610,7 +683,6 @@
           side: THREE.DoubleSide,
         });
         discMesh = new THREE.Mesh(geo, mat);
-        // Lay flat: record Z becomes world +Y, record X/Y stay in world XZ plane
         discMesh.rotation.set(-Math.PI / 2, 0, 0);
         turntablePivot.rotation.set(0, 0, 0);
         turntablePivot.add(discMesh);
@@ -623,13 +695,8 @@
         camera.position.set(maxDim * 0.85, maxDim * 0.75, maxDim * 0.85);
         controls.update();
 
-        grooveInfo = extractGrooveSignals(geo);
-
-        metaBox.innerHTML =
-          `<strong>Triangles:</strong> ${(geo.attributes.position.count / 3).toLocaleString()}<br />` +
-          `<strong>Groove Radius Span:</strong> ${grooveInfo.rMin.toFixed(1)} mm → ${grooveInfo.rMax.toFixed(1)} mm<br />` +
-          `<strong>Est. Groove Turns:</strong> ~${grooveInfo.totalTurns.toFixed(1)} turns<br />` +
-          `<strong>Disc Thickness:</strong> ${grooveInfo.thickness.toFixed(2)} mm`;
+        grooveInfo = extractGrooveSignals(geo, trackModeEl.value);
+        renderGrooveMeta();
 
         btnPlay.disabled = false;
         btnStop.disabled = false;
@@ -637,14 +704,99 @@
         scrubber.disabled = false;
 
         rebuildAudioAndScope(true);
-        setStatus(`Loaded ${file.name}. Ready to play in Mono or Stereo.`, "ok");
+        setStatus(`Loaded ${file.name} (${grooveInfo.effectiveType} track detected).`, "ok");
       } catch (err) {
         console.error(err);
         setStatus("Could not parse STL file: " + err.message, "err");
       }
     }
 
-    function extractGrooveSignals(geo) {
+    function findGrooveBounds(pts, maxR, minZ, maxZ) {
+      const thickness = Math.max(0.1, maxZ - minZ);
+      const ringWidth = Math.max(0.4, maxR / 240);
+      const numRings = Math.max(10, Math.ceil(maxR / ringWidth));
+      const ringZ = Array.from({ length: numRings }, () => []);
+
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        const idx = Math.min(numRings - 1, Math.max(0, Math.floor(p.r / ringWidth)));
+        ringZ[idx].push(p.z);
+      }
+
+      const energy = new Float32Array(numRings);
+      let maxEnergy = 0;
+      let peakRingIdx = Math.floor(numRings * 0.5);
+
+      for (let i = 0; i < numRings; i++) {
+        const arr = ringZ[i];
+        if (arr.length < 4) continue;
+        let mean = 0;
+        for (let k = 0; k < arr.length; k++) mean += arr[k];
+        mean /= arr.length;
+
+        let sqSum = 0;
+        for (let k = 0; k < arr.length; k++) {
+          const d = arr[k] - mean;
+          sqSum += d * d;
+        }
+        const std = Math.sqrt(sqSum / arr.length);
+        const heightWeight = 0.5 + 0.5 * Math.max(0, Math.min(1, (mean - minZ) / thickness));
+        const e = std * heightWeight;
+        energy[i] = e;
+        if (e > maxEnergy) {
+          maxEnergy = e;
+          peakRingIdx = i;
+        }
+      }
+
+      if (maxEnergy <= 1e-6) {
+        return {
+          rMin: maxR * 0.25,
+          rMax: maxR * 0.85,
+          pitchMm: 1.5,
+          peakRadius: maxR * 0.55,
+          detectedType: "circular",
+        };
+      }
+
+      const threshold = maxEnergy * 0.22;
+      let firstIdx = -1;
+      let lastIdx = -1;
+      for (let i = 0; i < numRings; i++) {
+        if (energy[i] >= threshold) {
+          if (firstIdx === -1) firstIdx = i;
+          lastIdx = i;
+        }
+      }
+
+      const rMin = firstIdx >= 0 ? Math.max(ringWidth, firstIdx * ringWidth) : maxR * 0.25;
+      const rMax = lastIdx >= 0 ? Math.min(maxR * 0.98, (lastIdx + 1) * ringWidth) : maxR * 0.85;
+      const spanMm = Math.max(0.5, rMax - rMin);
+
+      let crossings = 0;
+      const meanE = maxEnergy * 0.5;
+      for (let i = Math.max(0, firstIdx); i < Math.min(numRings - 1, lastIdx); i++) {
+        const a = energy[i] - meanE;
+        const b = energy[i + 1] - meanE;
+        if ((a < 0 && b >= 0) || (a > 0 && b <= 0)) crossings++;
+      }
+      const estimatedCycles = Math.max(1, crossings * 0.5);
+      const pitchMm = Math.max(0.25, Math.min(4.0, spanMm / estimatedCycles));
+
+      // Distinguish circular vs spiral track:
+      // If active groove band is narrow (a single ring/loop) or lacks multi-turn radial span, treat as circular.
+      const isCircular = spanMm <= Math.max(pitchMm * 1.4, ringWidth * 3.5);
+
+      return {
+        rMin: Math.min(rMin, rMax - 0.5),
+        rMax: Math.max(rMax, rMin + 0.5),
+        pitchMm,
+        peakRadius: (peakRingIdx + 0.5) * ringWidth,
+        detectedType: isCircular ? "circular" : "spiral",
+      };
+    }
+
+    function extractGrooveSignals(geo, requestedTrackMode = "auto") {
       const pos = geo.attributes.position;
       const nVerts = pos.count;
 
@@ -662,52 +814,68 @@
       }
 
       const thickness = Math.max(0.1, maxZ - minZ);
-      const zThreshold = minZ + thickness * 0.25;
-      const rOuterBound = maxR * 0.94;
-      const rInnerBound = maxR * 0.16;
+      const zThreshold = minZ + thickness * 0.2;
 
       const pts = [];
-      let grooveRMin = Infinity;
-      let grooveRMax = -Infinity;
-
       for (let i = 0; i < nVerts; i++) {
         const x = pos.getX(i);
         const y = pos.getY(i);
         const z = pos.getZ(i);
         if (z < zThreshold) continue;
         const r = Math.hypot(x, y);
-        if (r < rInnerBound || r > rOuterBound) continue;
+        if (r < maxR * 0.05 || r > maxR * 0.99) continue;
         const angle = Math.atan2(y, x);
         pts.push({ r, z, angle });
-        if (r < grooveRMin) grooveRMin = r;
-        if (r > grooveRMax) grooveRMax = r;
       }
 
-      if (!isFinite(grooveRMin) || !isFinite(grooveRMax) || grooveRMax <= grooveRMin) {
-        grooveRMin = maxR * 0.25;
-        grooveRMax = maxR * 0.85;
-      }
+      const autoBounds = findGrooveBounds(pts, maxR, minZ, maxZ);
+      const effectiveType =
+        requestedTrackMode === "auto" ? autoBounds.detectedType : requestedTrackMode;
+
+      const grooveRMin = autoBounds.rMin;
+      const grooveRMax = autoBounds.rMax;
+      const grooveSpan = Math.max(0.5, grooveRMax - grooveRMin);
+      const circularRadius =
+        effectiveType === "circular"
+          ? (grooveSpan <= autoBounds.pitchMm * 1.5
+              ? autoBounds.peakRadius
+              : 0.5 * (grooveRMin + grooveRMax))
+          : 0.5 * (grooveRMin + grooveRMax);
 
       const angBins = 720;
       const binBucket = Array.from({ length: angBins }, () => []);
       for (let i = 0; i < pts.length; i++) {
         const p = pts[i];
+        if (effectiveType === "circular") {
+          if (Math.abs(p.r - circularRadius) > Math.max(2.0, autoBounds.pitchMm * 2.5)) continue;
+        } else {
+          if (p.r < grooveRMin - autoBounds.pitchMm || p.r > grooveRMax + autoBounds.pitchMm) continue;
+        }
         const normAng = (p.angle + Math.PI) / (Math.PI * 2);
         const b = Math.min(angBins - 1, Math.floor(normAng * angBins));
         binBucket[b].push(p);
       }
 
       const stepsPerRev = 360;
-      const estTurns = Math.max(1, (grooveRMax - grooveRMin) / 1.5);
-      const maxSteps = Math.min(25000, Math.ceil(estTurns * stepsPerRev * 1.5));
+      const estTurns =
+        effectiveType === "circular"
+          ? 1
+          : Math.max(1, grooveSpan / autoBounds.pitchMm);
+      const maxSteps =
+        effectiveType === "circular"
+          ? stepsPerRev
+          : Math.min(30000, Math.ceil(estTurns * stepsPerRev * 1.25));
 
       const outerSeries = [];
       const innerSeries = [];
       const monoSeries = [];
 
-      let currentR = grooveRMax;
-      const bandHalfWidth = Math.max(0.8, (grooveRMax - grooveRMin) * 0.18);
-      const radialStep = (grooveRMax - grooveRMin) / Math.max(stepsPerRev, estTurns * stepsPerRev);
+      let currentR = effectiveType === "circular" ? circularRadius : grooveRMax;
+      const bandHalfWidth = Math.max(0.35, Math.min(2.5, autoBounds.pitchMm * 0.65));
+      const radialStep =
+        effectiveType === "circular"
+          ? 0
+          : grooveSpan / Math.max(stepsPerRev, estTurns * stepsPerRev);
 
       for (let s = 0; s < maxSteps; s++) {
         const theta = (s / stepsPerRev) * Math.PI * 2;
@@ -750,12 +918,15 @@
         outerSeries.push(lVal);
         innerSeries.push(rVal);
 
-        if (cntR > 0) {
-          currentR = 0.7 * currentR + 0.3 * (sumR / cntR);
+        if (effectiveType === "circular") {
+          currentR = circularRadius;
+        } else {
+          if (cntR > 0) {
+            currentR = 0.75 * currentR + 0.25 * (sumR / cntR);
+          }
+          currentR -= radialStep;
+          if (currentR < grooveRMin) break;
         }
-
-        currentR -= radialStep;
-        if (currentR < grooveRMin) break;
       }
 
       function normalizeSignal(arr) {
@@ -779,8 +950,12 @@
       }
 
       return {
+        detectedType: autoBounds.detectedType,
+        effectiveType,
+        circularRadius,
         rMin: grooveRMin,
         rMax: grooveRMax,
+        pitchMm: autoBounds.pitchMm,
         totalTurns: Math.max(0.5, monoSeries.length / stepsPerRev),
         thickness,
         rawLeft: normalizeSignal(outerSeries),
@@ -800,6 +975,7 @@
       const sampleRate = parseInt(sampleRateEl.value, 10);
       const width = parseFloat(stereoWidthEl.value);
       const mode = outputModeEl.value;
+      const isCircular = grooveInfo.effectiveType === "circular";
 
       const secondsPerRev = 60 / rpm;
       const durationSec = Math.max(0.25, grooveInfo.totalTurns * secondsPerRev);
@@ -815,6 +991,14 @@
       const srcLen = srcM.length;
 
       function sampleInterp(arr, pos) {
+        if (arr.length === 0) return 0;
+        if (isCircular) {
+          const wrapped = ((pos % arr.length) + arr.length) % arr.length;
+          const i0 = Math.floor(wrapped) % arr.length;
+          const frac = wrapped - Math.floor(wrapped);
+          const i1 = (i0 + 1) % arr.length;
+          return arr[i0] * (1 - frac) + arr[i1] * frac;
+        }
         const clamped = Math.max(0, Math.min(arr.length - 1.0001, pos));
         const i0 = Math.floor(clamped);
         const frac = clamped - i0;
@@ -822,13 +1006,12 @@
         return arr[i0] * (1 - frac) + arr[i1] * frac;
       }
 
-      // Light one-pole smoothing to tame harsh mesh stair-stepping
       let smoothL = 0, smoothR = 0;
       const alpha = 0.25;
 
       for (let i = 0; i < totalSamples; i++) {
         const t = i / totalSamples;
-        const srcPos = t * (srcLen - 1);
+        const srcPos = isCircular ? t * srcLen : t * (srcLen - 1);
 
         const m = sampleInterp(srcM, srcPos);
         let l = sampleInterp(srcL, srcPos);
@@ -850,6 +1033,15 @@
         }
       }
 
+      // Crossfade tail into head so looping never clicks on either circular or spiral tracks
+      const fadeSamples = Math.min(Math.floor(totalSamples * 0.03), Math.floor(sampleRate * 0.015));
+      for (let k = 0; k < fadeSamples; k++) {
+        const w = k / fadeSamples;
+        const tailIdx = totalSamples - fadeSamples + k;
+        leftOut[tailIdx] = leftOut[tailIdx] * (1 - w) + leftOut[k] * w;
+        rightOut[tailIdx] = rightOut[tailIdx] * (1 - w) + rightOut[k] * w;
+      }
+
       synthesizedBuffer = { left: leftOut, right: rightOut, sampleRate };
       drawScope(leftOut, rightOut, mode === "mono");
 
@@ -857,7 +1049,7 @@
         playStartOffsetSec = 0;
         scrubber.value = "0";
       } else {
-        playStartOffsetSec = Math.min(prevPos, currentDurationSec);
+        playStartOffsetSec = currentDurationSec > 0 ? prevPos % currentDurationSec : 0;
       }
       updateTransportUI(playStartOffsetSec);
 
@@ -889,6 +1081,7 @@
         activeSource = null;
       }
 
+      const isLoop = loopForeverEl.checked;
       const clampedOffset = Math.max(0, Math.min(offsetSec, Math.max(0, currentDurationSec - 0.02)));
       const { left, right, sampleRate } = synthesizedBuffer;
       const ab = audioCtx.createBuffer(2, left.length, sampleRate);
@@ -897,9 +1090,12 @@
 
       const src = audioCtx.createBufferSource();
       src.buffer = ab;
+      src.loop = isLoop;
+      src.loopStart = 0;
+      src.loopEnd = ab.duration;
       src.connect(gainNode);
       src.onended = () => {
-        if (isPlaying && getCurrentPositionSec() >= currentDurationSec - 0.05) {
+        if (!loopForeverEl.checked && isPlaying) {
           stopPlayback(0);
         }
       };
@@ -910,7 +1106,10 @@
       playStartOffsetSec = clampedOffset;
       isPlaying = true;
       btnPlay.textContent = "Pause";
-      setStatus(`Playing in ${outputModeEl.value.toUpperCase()}…`, "working");
+      setStatus(
+        `Playing ${grooveInfo.effectiveType} in ${outputModeEl.value.toUpperCase()}${isLoop ? " (Loop Forever)" : ""}…`,
+        "working"
+      );
     }
 
     function pausePlayback() {
@@ -940,9 +1139,17 @@
     }
 
     function getCurrentPositionSec() {
-      if (!isPlaying || !audioCtx) return playStartOffsetSec;
+      if (!isPlaying || !audioCtx || currentDurationSec <= 0) return playStartOffsetSec;
       const elapsed = audioCtx.currentTime - playStartCtxTime;
-      return Math.min(currentDurationSec, playStartOffsetSec + elapsed);
+      const rawPos = playStartOffsetSec + elapsed;
+      if (loopForeverEl.checked) {
+        return ((rawPos % currentDurationSec) + currentDurationSec) % currentDurationSec;
+      }
+      if (rawPos >= currentDurationSec) {
+        stopPlayback(0);
+        return 0;
+      }
+      return rawPos;
     }
 
     function formatTime(sec) {
@@ -1008,14 +1215,17 @@
 
     function encodeWav(left, right, sampleRate, mono) {
       const numChannels = mono ? 1 : 2;
-      const length = left.length;
+      const numSamples = left.length;
       const bytesPerSample = 2;
-      const dataSize = length * numChannels * bytesPerSample;
+      const blockAlign = numChannels * bytesPerSample;
+      const dataSize = numSamples * blockAlign;
       const buffer = new ArrayBuffer(44 + dataSize);
       const view = new DataView(buffer);
 
       function writeStr(offset, str) {
-        for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+        for (let i = 0; i < str.length; i++) {
+          view.setUint8(offset + i, str.charCodeAt(i));
+        }
       }
 
       writeStr(0, "RIFF");
@@ -1026,26 +1236,28 @@
       view.setUint16(20, 1, true);
       view.setUint16(22, numChannels, true);
       view.setUint32(24, sampleRate, true);
-      view.setUint32(28, sampleRate * numChannels * bytesPerSample, true);
-      view.setUint16(32, numChannels * bytesPerSample, true);
+      view.setUint32(28, sampleRate * blockAlign, true);
+      view.setUint16(32, blockAlign, true);
       view.setUint16(34, 16, true);
       writeStr(36, "data");
       view.setUint32(40, dataSize, true);
 
       let offset = 44;
-      for (let i = 0; i < length; i++) {
+      for (let i = 0; i < numSamples; i++) {
+        const l = Math.max(-1, Math.min(1, left[i]));
+        const r = Math.max(-1, Math.min(1, right[i]));
         if (mono) {
-          const s = Math.max(-1, Math.min(1, left[i]));
-          view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+          const m = Math.max(-1, Math.min(1, 0.5 * (l + r)));
+          view.setInt16(offset, m < 0 ? m * 0x8000 : m * 0x7fff, true);
           offset += 2;
         } else {
-          const l = Math.max(-1, Math.min(1, left[i]));
-          const r = Math.max(-1, Math.min(1, right[i]));
           view.setInt16(offset, l < 0 ? l * 0x8000 : l * 0x7fff, true);
-          view.setInt16(offset + 2, r < 0 ? r * 0x8000 : r * 0x7fff, true);
-          offset += 4;
+          offset += 2;
+          view.setInt16(offset, r < 0 ? r * 0x8000 : r * 0x7fff, true);
+          offset += 2;
         }
       }
+
       return new Blob([buffer], { type: "audio/wav" });
     }
   </script>
