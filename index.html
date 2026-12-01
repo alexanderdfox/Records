@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Song → 3D Printable Record (Mono &amp; Stereo)</title>
+  <title>Song → 3D Printable Record (Mono &amp; Stereo · Circular Groove)</title>
   <style>
     :root {
       --bg: #0f1115;
@@ -120,10 +120,24 @@
       width: 100%;
       accent-color: var(--accent);
     }
+    label.checkbox-field {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.55rem;
+      font-size: 0.85rem;
+      color: var(--text);
+      cursor: pointer;
+    }
+    label.checkbox-field input[type="checkbox"] {
+      accent-color: var(--accent);
+      width: 16px;
+      height: 16px;
+    }
     .mode-note {
       font-size: 0.73rem;
       color: var(--muted);
-      margin-top: -0.5rem;
+      margin-top: -0.25rem;
       margin-bottom: 0.85rem;
       line-height: 1.35;
     }
@@ -148,8 +162,8 @@
       appearance: none;
       border: none;
       border-radius: 7px;
-      padding: 0.55rem 1rem;
-      font-size: 0.9rem;
+      padding: 0.55rem 0.85rem;
+      font-size: 0.88rem;
       font-weight: 560;
       cursor: pointer;
       transition: background 0.15s, opacity 0.15s;
@@ -161,12 +175,13 @@
     .btn-primary {
       background: var(--accent);
       color: #1a1205;
-      flex: 1;
+      flex: 1 1 100%;
     }
     .btn-primary:hover:not(:disabled) { background: var(--accent-dim); }
     .btn-secondary {
       background: #2a2f3a;
       color: var(--text);
+      flex: 1;
     }
     .btn-secondary:hover:not(:disabled) { background: #353b48; }
     .status {
@@ -218,7 +233,7 @@
       display: block;
     }
     .wave-legend {
-      display: none;
+      display: flex;
       justify-content: space-between;
       font-size: 0.7rem;
       color: var(--muted);
@@ -232,7 +247,7 @@
   <header>
     <div>
       <h1>Song → 3D Printable Record</h1>
-      <p>Convert audio into a spiral-groove disc (STL) for FDM / resin printing</p>
+      <p>Convert audio into a circular or spiral V-groove disc (STL + CSV) at 33⅓ RPM</p>
     </div>
   </header>
 
@@ -243,8 +258,8 @@
         <div class="dropzone" id="dropzone">
           <input type="file" id="fileInput" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a" />
           <div class="icon">♪</div>
-          <div class="label">Drop audio or click to choose</div>
-          <div class="hint">WAV / MP3 / OGG · short clips work best (&lt; 30–60 s)</div>
+          <div class="label">Drop OGG / audio or click to choose</div>
+          <div class="hint">OGG / WAV / MP3 · e.g. 1.33 s reversed clip</div>
           <div class="file-name" id="fileName"></div>
         </div>
         <div class="waveform" id="waveWrap" style="display:none">
@@ -258,6 +273,13 @@
 
       <div>
         <div class="section-title">2. Record geometry</div>
+        <label class="checkbox-field">
+          <input type="checkbox" id="circularGroove" checked />
+          <span>Circular groove (single closed 360° circle)</span>
+        </label>
+        <p class="mode-note" id="groovePathNote">
+          Circular mode maps the entire selected clip around one closed circle at Groove radius.
+        </p>
         <label class="field">
           <span>Diameter (mm)</span>
           <input type="number" id="diameter" value="120" min="60" max="300" step="1" />
@@ -267,11 +289,11 @@
           <input type="number" id="hole" value="7.2" min="3" max="20" step="0.1" />
         </label>
         <label class="field">
-          <span>Outer groove radius (mm)</span>
-          <input type="number" id="outerR" value="55" min="20" max="140" step="0.5" />
+          <span>Groove / outer radius (mm)</span>
+          <input type="number" id="outerR" value="45" min="15" max="140" step="0.5" />
         </label>
         <label class="field">
-          <span>Inner groove radius (mm)</span>
+          <span>Inner groove radius (mm, spiral mode)</span>
           <input type="number" id="innerR" value="22" min="10" max="80" step="0.5" />
         </label>
         <label class="field">
@@ -279,7 +301,7 @@
           <input type="number" id="thickness" value="2.0" min="1" max="6" step="0.1" />
         </label>
         <label class="field">
-          <span>Groove pitch (mm per turn)</span>
+          <span>Groove pitch / half-band width (mm)</span>
           <input type="number" id="pitch" value="1.6" min="0.5" max="3" step="0.05" />
         </label>
       </div>
@@ -289,18 +311,18 @@
         <label class="field">
           <span>Channel mode</span>
           <select id="channelMode">
-            <option value="mono" selected>Mono (vertical groove depth)</option>
-            <option value="stereo">Stereo (L outer wall / R inner wall)</option>
+            <option value="mono">Mono (vertical groove depth)</option>
+            <option value="stereo" selected>Stereo (L outer wall / R inner wall)</option>
           </select>
         </label>
         <p class="mode-note" id="modeNote">
-          Mono averages L+R into vertical groove depth modulation.
+          Stereo encodes Left into outer groove wall modulation and Right into inner groove wall modulation.
         </p>
         <label class="field">
-          <span>Playback RPM (for duration calc)</span>
+          <span>Playback RPM</span>
           <select id="rpm">
-            <option value="33.3">33⅓</option>
-            <option value="45" selected>45</option>
+            <option value="33.333333333333336" selected>33⅓</option>
+            <option value="45">45</option>
             <option value="78">78</option>
           </select>
         </label>
@@ -312,28 +334,28 @@
           </div>
         </label>
         <label class="field">
-          <span>Samples per revolution</span>
-          <input type="number" id="samplesPerRev" value="360" min="120" max="1200" step="10" />
+          <span>Samples around circle / per revolution</span>
+          <input type="number" id="samplesPerRev" value="1800" min="120" max="7200" step="60" />
         </label>
         <label class="field">
-          <span>Max duration to encode (s)</span>
-          <input type="number" id="maxDuration" value="25" min="5" max="120" step="1" />
+          <span>Clip duration to encode (s)</span>
+          <input type="number" id="maxDuration" value="1.33" min="0.1" max="120" step="0.01" />
         </label>
       </div>
 
       <div class="btn-row">
         <button class="btn-primary" id="btnGenerate" disabled>Generate record</button>
-        <button class="btn-secondary" id="btnExport" disabled>Download STL</button>
+        <button class="btn-secondary" id="btnExportStl" disabled>Download STL</button>
+        <button class="btn-secondary" id="btnExportCsv" disabled>Download CSV</button>
       </div>
-      <div class="status" id="status">Load an audio file to begin.</div>
+      <div class="status" id="status">Load an OGG or audio file to begin.</div>
 
       <div class="notes">
-        <strong>Notes for printing</strong><br />
-- FDM: 0.08–0.12 mm layer height, 0.2–0.4 mm nozzle, high resolution.  
-- Short clips (&lt; 20–30 s) at 45/78 RPM are most realistic.  
-- Stereo mode modulates outer/inner groove walls independently with Left and Right signals; mono uses vertical groove depth (Z).  
-- This is experimental — expect low-fidelity, “recognizable” audio at best.  
-- Scale is in millimetres (1 unit = 1 mm).
+        <strong>Notes for printing &amp; CSV</strong><br />
+        - At 33⅓ RPM, 1 full revolution = 1.80 s (360°). A 1.33 s clip spans ~266° in real time or maps smoothly around one full 360° closed circle.<br />
+        - Circular mode creates a single closed loop (no spiral pitch) so the entire sound stays on one circle.<br />
+        - CSV exports radial/XY coordinates, trough Z, depth, and normalized L/R samples per step.<br />
+        - Scale is in millimetres (1 unit = 1 mm).
       </div>
     </aside>
 
@@ -364,10 +386,13 @@
     const waveWrap = document.getElementById("waveWrap");
     const waveLegend = document.getElementById("waveLegend");
     const waveCanvas = document.getElementById("waveCanvas");
+    const circularGrooveEl = document.getElementById("circularGroove");
+    const groovePathNoteEl = document.getElementById("groovePathNote");
     const channelModeEl = document.getElementById("channelMode");
     const modeNoteEl = document.getElementById("modeNote");
     const btnGenerate = document.getElementById("btnGenerate");
-    const btnExport = document.getElementById("btnExport");
+    const btnExportStl = document.getElementById("btnExportStl");
+    const btnExportCsv = document.getElementById("btnExportCsv");
     const statusEl = document.getElementById("status");
     const ampSlider = document.getElementById("amplitude");
     const ampOut = document.getElementById("ampOut");
@@ -375,6 +400,14 @@
     ampSlider.addEventListener("input", () => {
       ampOut.textContent = parseFloat(ampSlider.value).toFixed(2);
     });
+
+    function syncGrooveNote() {
+      groovePathNoteEl.textContent = circularGrooveEl.checked
+        ? "Circular mode maps the entire selected clip around one closed circle at Groove / outer radius."
+        : "Spiral mode steps inward by Groove pitch each revolution.";
+    }
+    circularGrooveEl.addEventListener("change", syncGrooveNote);
+    syncGrooveNote();
 
     channelModeEl.addEventListener("change", () => {
       const isStereo = channelModeEl.value === "stereo";
@@ -421,7 +454,8 @@
     let monoSamples = null;
     let leftSamples = null;
     let rightSamples = null;
-    let lastGeneratedMode = "mono";
+    let lastGeneratedMeta = null;
+    let lastCsvRows = null;
 
     function resize() {
       const w = container.clientWidth;
@@ -486,7 +520,7 @@
         btnGenerate.disabled = false;
         const chLabel = audioBuffer.numberOfChannels > 1 ? "Stereo" : "Mono source";
         setStatus(
-          `Loaded ${file.name} · ${audioBuffer.duration.toFixed(1)} s · ${audioBuffer.sampleRate} Hz · ${chLabel}`,
+          `Loaded ${file.name} · ${audioBuffer.duration.toFixed(2)} s · ${audioBuffer.sampleRate} Hz · ${chLabel}`,
           "ok"
         );
       } catch (err) {
@@ -545,6 +579,7 @@
 
     function getParams() {
       return {
+        circularGroove: circularGrooveEl.checked,
         diameter: parseFloat(document.getElementById("diameter").value),
         hole: parseFloat(document.getElementById("hole").value),
         outerR: parseFloat(document.getElementById("outerR").value),
@@ -562,14 +597,18 @@
     btnGenerate.addEventListener("click", () => {
       if (!monoSamples) return;
       try {
-        setStatus("Building geometry… this may take a few seconds.", "working");
+        setStatus("Building circular/spiral geometry…", "working");
         btnGenerate.disabled = true;
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
             try {
               generateRecord();
-              setStatus(`Record (${lastGeneratedMode}) ready. You can download the STL.`, "ok");
-              btnExport.disabled = false;
+              setStatus(
+                `Ready (${lastGeneratedMeta.mode}, ${lastGeneratedMeta.shape}). Download STL or CSV.`,
+                "ok"
+              );
+              btnExportStl.disabled = false;
+              btnExportCsv.disabled = false;
             } catch (e) {
               console.error(e);
               setStatus("Generation failed: " + e.message, "err");
@@ -593,27 +632,45 @@
       return peak < 1e-6 ? 1 : peak;
     }
 
+    function sampleAudioAt(bufferArr, peak, timeSec, sampleRate) {
+      const len = bufferArr.length;
+      if (len === 0) return 0;
+      const clampedT = Math.max(0, Math.min(timeSec, (len - 1) / sampleRate));
+      const pos = clampedT * sampleRate;
+      const idx0 = Math.min(len - 1, Math.floor(pos));
+      const idx1 = Math.min(len - 1, idx0 + 1);
+      const frac = pos - idx0;
+      const val = bufferArr[idx0] * (1 - frac) + bufferArr[idx1] * frac;
+      return val / peak;
+    }
+
     function generateRecord() {
       const p = getParams();
-      if (p.outerR <= p.innerR) throw new Error("Outer radius must be larger than inner radius.");
-      if (p.outerR * 2 > p.diameter) throw new Error("Outer groove radius exceeds disc radius.");
+      if (p.diameter <= p.hole) throw new Error("Disc diameter must be larger than center hole.");
+      if (p.outerR * 2 >= p.diameter) throw new Error("Groove radius exceeds disc radius.");
+      if (p.outerR <= p.hole / 2) throw new Error("Groove radius must be larger than center hole radius.");
+      if (!p.circularGroove && p.outerR <= p.innerR) {
+        throw new Error("Outer radius must be larger than inner radius in spiral mode.");
+      }
 
       const discR = p.diameter / 2;
       const holeR = p.hole / 2;
       const topZ = p.thickness;
       const bottomZ = 0;
 
-      const radialSpan = p.outerR - p.innerR;
-      const maxTurns = radialSpan / p.pitch;
       const secondsPerTurn = 60 / p.rpm;
       const maxAudioSec = Math.min(p.maxDuration, audioBuffer.duration);
-      const turnsFromAudio = maxAudioSec / secondsPerTurn;
-      const turns = Math.min(maxTurns, turnsFromAudio);
+      if (maxAudioSec <= 0) throw new Error("Selected clip duration must be greater than 0.");
+
+      const turns = p.circularGroove
+        ? 1
+        : Math.min((p.outerR - p.innerR) / p.pitch, maxAudioSec / secondsPerTurn);
       if (turns < 1) throw new Error("Not enough radial space or duration for even one turn.");
 
-      const totalSamples = Math.floor(turns * p.samplesPerRev);
+      const totalSamples = p.circularGroove
+        ? Math.max(120, p.samplesPerRev)
+        : Math.floor(turns * p.samplesPerRev);
       const audioSampleRate = audioBuffer.sampleRate;
-      const audioLen = monoSamples.length;
       const isStereo = p.channelMode === "stereo";
 
       const monoPeak = computePeak(monoSamples);
@@ -621,40 +678,79 @@
       const rightPeak = computePeak(rightSamples);
 
       const samples = [];
+      const csvRows = [];
+      const maxModShift = Math.min(p.pitch * 0.14, p.amplitude * 0.45);
+
       for (let i = 0; i < totalSamples; i++) {
-        const t = i / Math.max(1, totalSamples - 1);
-        const angle = t * turns * Math.PI * 2;
-        const radius = p.outerR - t * turns * p.pitch;
-        const audioTime = t * turns * secondsPerTurn;
-        const idx = Math.min(audioLen - 1, Math.floor(audioTime * audioSampleRate));
+        // In circular mode, u goes 0 -> 1 over the single closed circle so the entire audio clip fits once
+        const u = i / totalSamples;
+        const tSpiral = i / Math.max(1, totalSamples - 1);
+        const angle = u * turns * Math.PI * 2;
+        const radius = p.circularGroove
+          ? p.outerR
+          : p.outerR - tSpiral * turns * p.pitch;
 
-        const mSig = monoSamples[idx] / monoPeak;
-        const lSig = leftSamples[idx] / leftPeak;
-        const rSig = rightSamples[idx] / rightPeak;
+        const audioTime = p.circularGroove
+          ? u * maxAudioSec
+          : tSpiral * turns * secondsPerTurn;
 
-        // Depth always >= ~40% of amplitude so groove stays clearly cut
+        const mSig = sampleAudioAt(monoSamples, monoPeak, audioTime, audioSampleRate);
+        const lSig = sampleAudioAt(leftSamples, leftPeak, audioTime, audioSampleRate);
+        const rSig = sampleAudioAt(rightSamples, rightPeak, audioTime, audioSampleRate);
+
         const depth = isStereo
           ? p.amplitude * (0.4 + 0.6 * (0.5 + 0.25 * (lSig + rSig)))
           : p.amplitude * (0.4 + 0.6 * (0.5 + 0.5 * mSig));
 
-        // Lateral wall modulation for stereo: L shifts outer wall/trough, R shifts inner wall/trough
-        const lMod = isStereo ? lSig * Math.min(p.pitch * 0.14, p.amplitude * 0.45) : 0;
-        const rMod = isStereo ? rSig * Math.min(p.pitch * 0.14, p.amplitude * 0.45) : 0;
+        const lMod = isStereo ? lSig * maxModShift : 0;
+        const rMod = isStereo ? rSig * maxModShift : 0;
+        const zVal = topZ - depth;
+        const xVal = Math.cos(angle) * radius;
+        const yVal = Math.sin(angle) * radius;
 
         samples.push({
-          x: Math.cos(angle) * radius,
-          y: Math.sin(angle) * radius,
+          x: xVal,
+          y: yVal,
           r: radius,
           angle,
           depth,
-          z: topZ - depth,
+          z: zVal,
           lMod,
           rMod,
         });
+
+        csvRows.push({
+          step: i,
+          angle_rad: angle.toFixed(6),
+          angle_deg: ((angle * 180) / Math.PI).toFixed(4),
+          time_s: audioTime.toFixed(6),
+          radius_mm: radius.toFixed(6),
+          x_mm: xVal.toFixed(6),
+          y_mm: yVal.toFixed(6),
+          z_trough_mm: zVal.toFixed(6),
+          depth_mm: depth.toFixed(6),
+          left_norm: lSig.toFixed(6),
+          right_norm: rSig.toFixed(6),
+        });
       }
 
-      const geometry = buildDiscWithGroove(discR, holeR, topZ, bottomZ, samples, p, isStereo);
-      lastGeneratedMode = isStereo ? "stereo" : "mono";
+      const geometry = buildDiscWithGroove(
+        discR,
+        holeR,
+        topZ,
+        bottomZ,
+        samples,
+        p,
+        isStereo,
+        p.circularGroove
+      );
+
+      lastGeneratedMeta = {
+        mode: isStereo ? "stereo" : "mono",
+        shape: p.circularGroove ? "circular" : "spiral",
+        durationSec: maxAudioSec,
+      };
+      lastCsvRows = csvRows;
 
       if (recordMesh) {
         scene.remove(recordMesh);
@@ -682,7 +778,7 @@
       controls.update();
     }
 
-    function buildDiscWithGroove(discR, holeR, topZ, bottomZ, samples, p, isStereo) {
+    function buildDiscWithGroove(discR, holeR, topZ, bottomZ, samples, p, isStereo, isCircular) {
       const positions = [];
       const indices = [];
 
@@ -703,8 +799,6 @@
         const rx = s.x / (s.r || 1e-6);
         const ry = s.y / (s.r || 1e-6);
 
-        // In stereo mode, Left modulates outer wall/lip and Right modulates inner wall/lip;
-        // trough shifts slightly toward the stronger/modulated channel.
         const outerOffset = isStereo ? Math.max(0.08, halfW + s.lMod) : halfW;
         const innerOffset = isStereo ? Math.max(0.08, halfW - s.rMod) : halfW;
         const troughShift = isStereo ? 0.5 * (s.lMod - s.rMod) : 0;
@@ -714,36 +808,20 @@
         bottom[i] = addVert(s.x + rx * troughShift, s.y + ry * troughShift, s.z);
       }
 
-      for (let i = 0; i < n - 1; i++) {
-        indices.push(outerLip[i], bottom[i], bottom[i + 1]);
-        indices.push(outerLip[i], bottom[i + 1], outerLip[i + 1]);
-        indices.push(innerLip[i], innerLip[i + 1], bottom[i + 1]);
-        indices.push(innerLip[i], bottom[i + 1], bottom[i]);
+      const segLimit = isCircular ? n : n - 1;
+      for (let i = 0; i < segLimit; i++) {
+        const next = (i + 1) % n;
+        indices.push(outerLip[i], bottom[i], bottom[next]);
+        indices.push(outerLip[i], bottom[next], outerLip[next]);
+        indices.push(innerLip[i], innerLip[next], bottom[next]);
+        indices.push(innerLip[i], bottom[next], bottom[i]);
       }
 
-      const spr = p.samplesPerRev;
-      for (let i = 0; i < n - spr - 1; i++) {
-        const a = innerLip[i];
-        const b = innerLip[i + 1];
-        const c = outerLip[i + spr + 1];
-        const d = outerLip[i + spr];
-        indices.push(a, b, c);
-        indices.push(a, c, d);
-      }
-
-      const rimSegs = Math.min(spr, 180);
+      const rimSegs = Math.min(p.samplesPerRev, 180);
       const rimOuter = [];
       for (let i = 0; i < rimSegs; i++) {
         const a = (i / rimSegs) * Math.PI * 2;
         rimOuter.push(addVert(Math.cos(a) * discR, Math.sin(a) * discR, topZ));
-      }
-      for (let i = 0; i < Math.min(spr, n - 1); i++) {
-        const t0 = i / spr;
-        const t1 = (i + 1) / spr;
-        const ri0 = Math.floor(t0 * rimSegs) % rimSegs;
-        const ri1 = Math.floor(t1 * rimSegs) % rimSegs;
-        indices.push(rimOuter[ri0], outerLip[i], outerLip[i + 1]);
-        indices.push(rimOuter[ri0], outerLip[i + 1], rimOuter[ri1]);
       }
 
       const labelSegs = 64;
@@ -752,13 +830,50 @@
         const a = (i / labelSegs) * Math.PI * 2;
         holeTop.push(addVert(Math.cos(a) * holeR, Math.sin(a) * holeR, topZ));
       }
-      const lastStart = Math.max(0, n - spr);
-      for (let i = lastStart; i < n - 1; i++) {
-        const t = (i - lastStart) / Math.max(1, n - 1 - lastStart);
-        const hi0 = Math.floor(t * labelSegs) % labelSegs;
-        const hi1 = Math.floor(((i + 1 - lastStart) / Math.max(1, n - 1 - lastStart)) * labelSegs) % labelSegs;
-        indices.push(innerLip[i], holeTop[hi0], holeTop[hi1]);
-        indices.push(innerLip[i], holeTop[hi1], innerLip[i + 1]);
+
+      if (isCircular) {
+        // Connect outer rim -> outerLip around closed circle
+        for (let i = 0; i < n; i++) {
+          const next = (i + 1) % n;
+          const ri0 = Math.floor((i / n) * rimSegs) % rimSegs;
+          const ri1 = Math.floor((next / n) * rimSegs) % rimSegs;
+          indices.push(rimOuter[ri0], outerLip[i], outerLip[next]);
+          indices.push(rimOuter[ri0], outerLip[next], rimOuter[ri1]);
+        }
+        // Connect innerLip -> center hole top around closed circle
+        for (let i = 0; i < n; i++) {
+          const next = (i + 1) % n;
+          const hi0 = Math.floor((i / n) * labelSegs) % labelSegs;
+          const hi1 = Math.floor((next / n) * labelSegs) % labelSegs;
+          indices.push(innerLip[i], holeTop[hi0], holeTop[hi1]);
+          indices.push(innerLip[i], holeTop[hi1], innerLip[next]);
+        }
+      } else {
+        const spr = p.samplesPerRev;
+        for (let i = 0; i < n - spr - 1; i++) {
+          const a = innerLip[i];
+          const b = innerLip[i + 1];
+          const c = outerLip[i + spr + 1];
+          const d = outerLip[i + spr];
+          indices.push(a, b, c);
+          indices.push(a, c, d);
+        }
+        for (let i = 0; i < Math.min(spr, n - 1); i++) {
+          const t0 = i / spr;
+          const t1 = (i + 1) / spr;
+          const ri0 = Math.floor(t0 * rimSegs) % rimSegs;
+          const ri1 = Math.floor(t1 * rimSegs) % rimSegs;
+          indices.push(rimOuter[ri0], outerLip[i], outerLip[i + 1]);
+          indices.push(rimOuter[ri0], outerLip[i + 1], rimOuter[ri1]);
+        }
+        const lastStart = Math.max(0, n - spr);
+        for (let i = lastStart; i < n - 1; i++) {
+          const t = (i - lastStart) / Math.max(1, n - 1 - lastStart);
+          const hi0 = Math.floor(t * labelSegs) % labelSegs;
+          const hi1 = Math.floor(((i + 1 - lastStart) / Math.max(1, n - 1 - lastStart)) * labelSegs) % labelSegs;
+          indices.push(innerLip[i], holeTop[hi0], holeTop[hi1]);
+          indices.push(innerLip[i], holeTop[hi1], innerLip[i + 1]);
+        }
       }
 
       const botOuter = [];
@@ -801,9 +916,9 @@
       return geo;
     }
 
-    // ---------- Export ----------
-    btnExport.addEventListener("click", () => {
-      if (!recordMesh) return;
+    // ---------- Export STL & CSV ----------
+    btnExportStl.addEventListener("click", () => {
+      if (!recordMesh || !lastGeneratedMeta) return;
       const exporter = new STLExporter();
       const mesh = recordMesh.clone();
       mesh.rotation.x = 0;
@@ -812,10 +927,26 @@
       const blob = new Blob([result], { type: "application/octet-stream" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `song-record-${lastGeneratedMode}.stl`;
+      a.download = `song-record-${lastGeneratedMeta.shape}-${lastGeneratedMeta.mode}.stl`;
       a.click();
       URL.revokeObjectURL(a.href);
-      setStatus(`STL downloaded (${lastGeneratedMode}, binary).`, "ok");
+      setStatus(`STL downloaded (${lastGeneratedMeta.shape}, ${lastGeneratedMeta.mode}, binary).`, "ok");
+    });
+
+    btnExportCsv.addEventListener("click", () => {
+      if (!lastCsvRows || !lastCsvRows.length || !lastGeneratedMeta) return;
+      const headers = Object.keys(lastCsvRows[0]);
+      const lines = [
+        headers.join(","),
+        ...lastCsvRows.map((row) => headers.map((h) => row[h]).join(",")),
+      ];
+      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `song-record-${lastGeneratedMeta.shape}-${lastGeneratedMeta.mode}.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      setStatus(`CSV downloaded (${lastCsvRows.length} rows).`, "ok");
     });
   </script>
 </body>
