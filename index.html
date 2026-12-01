@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Song → 3D Printable Record</title>
+  <title>Song → 3D Printable Record (Mono &amp; Stereo)</title>
   <style>
     :root {
       --bg: #0f1115;
@@ -13,6 +13,8 @@
       --muted: #9aa0a6;
       --accent: #e8a838;
       --accent-dim: #c48a2a;
+      --stereo-l: #56b6ff;
+      --stereo-r: #ff7b72;
       --success: #3dd68c;
       --danger: #f07178;
     }
@@ -118,6 +120,13 @@
       width: 100%;
       accent-color: var(--accent);
     }
+    .mode-note {
+      font-size: 0.73rem;
+      color: var(--muted);
+      margin-top: -0.5rem;
+      margin-bottom: 0.85rem;
+      line-height: 1.35;
+    }
     .range-row {
       display: flex;
       align-items: center;
@@ -197,7 +206,7 @@
     }
     .notes strong { color: #c8ccd2; }
     .waveform {
-      height: 48px;
+      height: 60px;
       background: #12151b;
       border-radius: 6px;
       overflow: hidden;
@@ -208,6 +217,15 @@
       height: 100%;
       display: block;
     }
+    .wave-legend {
+      display: none;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin-top: 0.25rem;
+    }
+    .wave-legend .l-tag { color: var(--stereo-l); }
+    .wave-legend .r-tag { color: var(--stereo-r); }
   </style>
 </head>
 <body>
@@ -231,6 +249,10 @@
         </div>
         <div class="waveform" id="waveWrap" style="display:none">
           <canvas id="waveCanvas"></canvas>
+        </div>
+        <div class="wave-legend" id="waveLegend">
+          <span class="l-tag">● Left channel (outer wall)</span>
+          <span class="r-tag">● Right channel (inner wall)</span>
         </div>
       </div>
 
@@ -265,6 +287,16 @@
       <div>
         <div class="section-title">3. Audio encoding</div>
         <label class="field">
+          <span>Channel mode</span>
+          <select id="channelMode">
+            <option value="mono" selected>Mono (vertical groove depth)</option>
+            <option value="stereo">Stereo (L outer wall / R inner wall)</option>
+          </select>
+        </label>
+        <p class="mode-note" id="modeNote">
+          Mono averages L+R into vertical groove depth modulation.
+        </p>
+        <label class="field">
           <span>Playback RPM (for duration calc)</span>
           <select id="rpm">
             <option value="33.3">33⅓</option>
@@ -297,11 +329,11 @@
 
       <div class="notes">
         <strong>Notes for printing</strong><br />
-        • FDM: 0.08–0.12 mm layer height, 0.2–0.4 mm nozzle, high resolution.  
-        • Short clips (&lt; 20–30 s) at 45/78 RPM are most realistic.  
-        • Vertical groove modulation (Z) works best with fine layers.  
-        • This is experimental — expect low-fidelity, “recognizable” audio at best.  
-        • Scale is in millimetres (1 unit = 1 mm).
+- FDM: 0.08–0.12 mm layer height, 0.2–0.4 mm nozzle, high resolution.  
+- Short clips (&lt; 20–30 s) at 45/78 RPM are most realistic.  
+- Stereo mode modulates outer/inner groove walls independently with Left and Right signals; mono uses vertical groove depth (Z).  
+- This is experimental — expect low-fidelity, “recognizable” audio at best.  
+- Scale is in millimetres (1 unit = 1 mm).
       </div>
     </aside>
 
@@ -330,7 +362,10 @@
     const fileInput = document.getElementById("fileInput");
     const fileNameEl = document.getElementById("fileName");
     const waveWrap = document.getElementById("waveWrap");
+    const waveLegend = document.getElementById("waveLegend");
     const waveCanvas = document.getElementById("waveCanvas");
+    const channelModeEl = document.getElementById("channelMode");
+    const modeNoteEl = document.getElementById("modeNote");
     const btnGenerate = document.getElementById("btnGenerate");
     const btnExport = document.getElementById("btnExport");
     const statusEl = document.getElementById("status");
@@ -339,6 +374,17 @@
 
     ampSlider.addEventListener("input", () => {
       ampOut.textContent = parseFloat(ampSlider.value).toFixed(2);
+    });
+
+    channelModeEl.addEventListener("change", () => {
+      const isStereo = channelModeEl.value === "stereo";
+      modeNoteEl.textContent = isStereo
+        ? "Stereo encodes Left into outer groove wall modulation and Right into inner groove wall modulation."
+        : "Mono averages L+R into vertical groove depth modulation.";
+      waveLegend.style.display = isStereo ? "flex" : "none";
+      if (leftSamples && rightSamples) {
+        drawWaveform(leftSamples, rightSamples, isStereo);
+      }
     });
 
     // ---------- Three.js scene ----------
@@ -373,6 +419,9 @@
     let recordMesh = null;
     let audioBuffer = null;
     let monoSamples = null;
+    let leftSamples = null;
+    let rightSamples = null;
+    let lastGeneratedMode = "mono";
 
     function resize() {
       const w = container.clientWidth;
@@ -415,20 +464,29 @@
         const arrayBuffer = await file.arrayBuffer();
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
         audioBuffer = await ctx.decodeAudioData(arrayBuffer);
-        // mono
+
         const ch0 = audioBuffer.getChannelData(0);
+        leftSamples = new Float32Array(ch0);
         if (audioBuffer.numberOfChannels > 1) {
           const ch1 = audioBuffer.getChannelData(1);
+          rightSamples = new Float32Array(ch1);
           monoSamples = new Float32Array(ch0.length);
-          for (let i = 0; i < ch0.length; i++) monoSamples[i] = 0.5 * (ch0[i] + ch1[i]);
+          for (let i = 0; i < ch0.length; i++) {
+            monoSamples[i] = 0.5 * (ch0[i] + ch1[i]);
+          }
         } else {
+          rightSamples = new Float32Array(ch0);
           monoSamples = new Float32Array(ch0);
         }
-        drawWaveform(monoSamples);
+
+        const isStereo = channelModeEl.value === "stereo";
+        waveLegend.style.display = isStereo ? "flex" : "none";
+        drawWaveform(leftSamples, rightSamples, isStereo);
         waveWrap.style.display = "block";
         btnGenerate.disabled = false;
+        const chLabel = audioBuffer.numberOfChannels > 1 ? "Stereo" : "Mono source";
         setStatus(
-          `Loaded ${file.name} · ${audioBuffer.duration.toFixed(1)} s · ${audioBuffer.sampleRate} Hz`,
+          `Loaded ${file.name} · ${audioBuffer.duration.toFixed(1)} s · ${audioBuffer.sampleRate} Hz · ${chLabel}`,
           "ok"
         );
       } catch (err) {
@@ -438,18 +496,8 @@
       }
     }
 
-    function drawWaveform(samples) {
-      const canvas = waveCanvas;
-      const dpr = window.devicePixelRatio || 1;
-      const w = canvas.clientWidth || 300;
-      const h = 48;
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      const ctx = canvas.getContext("2d");
-      ctx.scale(dpr, dpr);
-      ctx.fillStyle = "#12151b";
-      ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = "#e8a838";
+    function drawChannelLine(ctx, samples, w, h, color) {
+      ctx.strokeStyle = color;
       ctx.lineWidth = 1;
       ctx.beginPath();
       const step = Math.max(1, Math.floor(samples.length / w));
@@ -469,6 +517,26 @@
       ctx.stroke();
     }
 
+    function drawWaveform(left, right, isStereo) {
+      const canvas = waveCanvas;
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth || 300;
+      const h = canvas.clientHeight || 60;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = "#12151b";
+      ctx.fillRect(0, 0, w, h);
+
+      if (isStereo) {
+        drawChannelLine(ctx, left, w, h, "#56b6ff");
+        drawChannelLine(ctx, right, w, h, "#ff7b72");
+      } else {
+        drawChannelLine(ctx, monoSamples, w, h, "#e8a838");
+      }
+    }
+
     // ---------- Record generation ----------
     function setStatus(msg, kind = "") {
       statusEl.textContent = msg;
@@ -483,6 +551,7 @@
         innerR: parseFloat(document.getElementById("innerR").value),
         thickness: parseFloat(document.getElementById("thickness").value),
         pitch: parseFloat(document.getElementById("pitch").value),
+        channelMode: channelModeEl.value,
         rpm: parseFloat(document.getElementById("rpm").value),
         amplitude: parseFloat(document.getElementById("amplitude").value),
         samplesPerRev: parseInt(document.getElementById("samplesPerRev").value, 10),
@@ -495,12 +564,11 @@
       try {
         setStatus("Building geometry… this may take a few seconds.", "working");
         btnGenerate.disabled = true;
-        // yield to UI
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
             try {
               generateRecord();
-              setStatus("Record ready. You can download the STL.", "ok");
+              setStatus(`Record (${lastGeneratedMode}) ready. You can download the STL.`, "ok");
               btnExport.disabled = false;
             } catch (e) {
               console.error(e);
@@ -515,6 +583,15 @@
         btnGenerate.disabled = false;
       }
     });
+
+    function computePeak(samples) {
+      let peak = 0;
+      for (let i = 0; i < samples.length; i++) {
+        const a = Math.abs(samples[i]);
+        if (a > peak) peak = a;
+      }
+      return peak < 1e-6 ? 1 : peak;
+    }
 
     function generateRecord() {
       const p = getParams();
@@ -537,15 +614,12 @@
       const totalSamples = Math.floor(turns * p.samplesPerRev);
       const audioSampleRate = audioBuffer.sampleRate;
       const audioLen = monoSamples.length;
+      const isStereo = p.channelMode === "stereo";
 
-      let peak = 0;
-      for (let i = 0; i < audioLen; i++) {
-        const a = Math.abs(monoSamples[i]);
-        if (a > peak) peak = a;
-      }
-      if (peak < 1e-6) peak = 1;
+      const monoPeak = computePeak(monoSamples);
+      const leftPeak = computePeak(leftSamples);
+      const rightPeak = computePeak(rightSamples);
 
-      // Spiral samples: radius decreases as angle increases
       const samples = [];
       for (let i = 0; i < totalSamples; i++) {
         const t = i / Math.max(1, totalSamples - 1);
@@ -553,9 +627,20 @@
         const radius = p.outerR - t * turns * p.pitch;
         const audioTime = t * turns * secondsPerTurn;
         const idx = Math.min(audioLen - 1, Math.floor(audioTime * audioSampleRate));
-        const signal = monoSamples[idx] / peak;
-        // depth always at least ~40% of amplitude so groove is clearly cut
-        const depth = p.amplitude * (0.4 + 0.6 * (0.5 + 0.5 * signal));
+
+        const mSig = monoSamples[idx] / monoPeak;
+        const lSig = leftSamples[idx] / leftPeak;
+        const rSig = rightSamples[idx] / rightPeak;
+
+        // Depth always >= ~40% of amplitude so groove stays clearly cut
+        const depth = isStereo
+          ? p.amplitude * (0.4 + 0.6 * (0.5 + 0.25 * (lSig + rSig)))
+          : p.amplitude * (0.4 + 0.6 * (0.5 + 0.5 * mSig));
+
+        // Lateral wall modulation for stereo: L shifts outer wall/trough, R shifts inner wall/trough
+        const lMod = isStereo ? lSig * Math.min(p.pitch * 0.14, p.amplitude * 0.45) : 0;
+        const rMod = isStereo ? rSig * Math.min(p.pitch * 0.14, p.amplitude * 0.45) : 0;
+
         samples.push({
           x: Math.cos(angle) * radius,
           y: Math.sin(angle) * radius,
@@ -563,10 +648,13 @@
           angle,
           depth,
           z: topZ - depth,
+          lMod,
+          rMod,
         });
       }
 
-      const geometry = buildDiscWithGroove(discR, holeR, topZ, bottomZ, samples, p);
+      const geometry = buildDiscWithGroove(discR, holeR, topZ, bottomZ, samples, p, isStereo);
+      lastGeneratedMode = isStereo ? "stereo" : "mono";
 
       if (recordMesh) {
         scene.remove(recordMesh);
@@ -594,14 +682,7 @@
       controls.update();
     }
 
-    /**
-     * Proper recessed V-groove disc.
-     * - Solid base + outer/inner walls
-     * - Top surface is ONLY the land (no face covering the trench)
-     * - Spiral is a real V trench: left lip → bottom → right lip
-     * - Land strips connect right lip of one turn to left lip of next
-     */
-    function buildDiscWithGroove(discR, holeR, topZ, bottomZ, samples, p) {
+    function buildDiscWithGroove(discR, holeR, topZ, bottomZ, samples, p, isStereo) {
       const positions = [];
       const indices = [];
 
@@ -611,62 +692,51 @@
       }
 
       const n = samples.length;
-      // Half-width of the V (make it clearly visible)
       const halfW = Math.min(Math.max(p.pitch * 0.38, 0.25), 0.55);
 
-      // --- Per-sample cross-section: outerLip, bottom, innerLip ---
-      // "outer" = higher radius side, "inner" = lower radius side
       const outerLip = new Array(n);
       const innerLip = new Array(n);
       const bottom = new Array(n);
 
       for (let i = 0; i < n; i++) {
         const s = samples[i];
-        // Radial direction (from center)
         const rx = s.x / (s.r || 1e-6);
         const ry = s.y / (s.r || 1e-6);
 
-        // Outer lip (slightly larger radius), at surface
-        outerLip[i] = addVert(s.x + rx * halfW, s.y + ry * halfW, topZ);
-        // Inner lip (slightly smaller radius), at surface
-        innerLip[i] = addVert(s.x - rx * halfW, s.y - ry * halfW, topZ);
-        // Groove bottom (center of V), modulated depth
-        bottom[i] = addVert(s.x, s.y, s.z);
+        // In stereo mode, Left modulates outer wall/lip and Right modulates inner wall/lip;
+        // trough shifts slightly toward the stronger/modulated channel.
+        const outerOffset = isStereo ? Math.max(0.08, halfW + s.lMod) : halfW;
+        const innerOffset = isStereo ? Math.max(0.08, halfW - s.rMod) : halfW;
+        const troughShift = isStereo ? 0.5 * (s.lMod - s.rMod) : 0;
+
+        outerLip[i] = addVert(s.x + rx * outerOffset, s.y + ry * outerOffset, topZ);
+        innerLip[i] = addVert(s.x - rx * innerOffset, s.y - ry * innerOffset, topZ);
+        bottom[i] = addVert(s.x + rx * troughShift, s.y + ry * troughShift, s.z);
       }
 
-      // V walls along the spiral
       for (let i = 0; i < n - 1; i++) {
-        // Outer wall of V
         indices.push(outerLip[i], bottom[i], bottom[i + 1]);
         indices.push(outerLip[i], bottom[i + 1], outerLip[i + 1]);
-        // Inner wall of V
         indices.push(innerLip[i], innerLip[i + 1], bottom[i + 1]);
         indices.push(innerLip[i], bottom[i + 1], bottom[i]);
       }
 
-      // --- Land between consecutive turns ---
-      // samplesPerRev points = one full turn. Land connects innerLip of sample i
-      // to outerLip of sample i + samplesPerRev (the next inward turn).
       const spr = p.samplesPerRev;
       for (let i = 0; i < n - spr - 1; i++) {
         const a = innerLip[i];
         const b = innerLip[i + 1];
         const c = outerLip[i + spr + 1];
         const d = outerLip[i + spr];
-        // two triangles forming the flat land
         indices.push(a, b, c);
         indices.push(a, c, d);
       }
 
-      // --- Outer rim land (from disc edge down to first outer lips) ---
-      // Sample the outer edge and connect to the first turn's outer lips
       const rimSegs = Math.min(spr, 180);
       const rimOuter = [];
       for (let i = 0; i < rimSegs; i++) {
         const a = (i / rimSegs) * Math.PI * 2;
         rimOuter.push(addVert(Math.cos(a) * discR, Math.sin(a) * discR, topZ));
       }
-      // Connect rim to first ~one turn of outer lips (approximate)
       for (let i = 0; i < Math.min(spr, n - 1); i++) {
         const t0 = i / spr;
         const t1 = (i + 1) / spr;
@@ -676,14 +746,12 @@
         indices.push(rimOuter[ri0], outerLip[i + 1], rimOuter[ri1]);
       }
 
-      // --- Label / inner area (flat from last inner lips inward to hole) ---
       const labelSegs = 64;
       const holeTop = [];
       for (let i = 0; i < labelSegs; i++) {
         const a = (i / labelSegs) * Math.PI * 2;
         holeTop.push(addVert(Math.cos(a) * holeR, Math.sin(a) * holeR, topZ));
       }
-      // Approximate: fan from last portion of spiral inward
       const lastStart = Math.max(0, n - spr);
       for (let i = lastStart; i < n - 1; i++) {
         const t = (i - lastStart) / Math.max(1, n - 1 - lastStart);
@@ -693,7 +761,6 @@
         indices.push(innerLip[i], holeTop[hi1], innerLip[i + 1]);
       }
 
-      // --- Bottom face of disc ---
       const botOuter = [];
       const botInner = [];
       for (let i = 0; i < labelSegs; i++) {
@@ -707,7 +774,6 @@
         indices.push(botOuter[j], botInner[i], botInner[j]);
       }
 
-      // --- Outer cylindrical wall ---
       for (let i = 0; i < labelSegs; i++) {
         const j = (i + 1) % labelSegs;
         const a = (i / labelSegs) * Math.PI * 2;
@@ -718,7 +784,6 @@
         indices.push(t0, botOuter[j], t1);
       }
 
-      // --- Inner hole wall ---
       for (let i = 0; i < labelSegs; i++) {
         const j = (i + 1) % labelSegs;
         const a = (i / labelSegs) * Math.PI * 2;
@@ -740,18 +805,17 @@
     btnExport.addEventListener("click", () => {
       if (!recordMesh) return;
       const exporter = new STLExporter();
-      // export in printer orientation (Z up)
       const mesh = recordMesh.clone();
-      mesh.rotation.x = 0; // undo view rotation for export
+      mesh.rotation.x = 0;
       mesh.updateMatrixWorld(true);
       const result = exporter.parse(mesh, { binary: true });
       const blob = new Blob([result], { type: "application/octet-stream" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = "song-record.stl";
+      a.download = `song-record-${lastGeneratedMode}.stl`;
       a.click();
       URL.revokeObjectURL(a.href);
-      setStatus("STL downloaded (binary).", "ok");
+      setStatus(`STL downloaded (${lastGeneratedMode}, binary).`, "ok");
     });
   </script>
 </body>

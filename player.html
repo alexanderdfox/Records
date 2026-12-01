@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STL Record Player (Mono &amp; Stereo)</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #1a1d24;
+      --border: #2a2f3a;
+      --text: #e8eaed;
+      --muted: #9aa0a6;
+      --accent: #e8a838;
+      --accent-dim: #c48a2a;
+      --stereo-l: #56b6ff;
+      --stereo-r: #ff7b72;
+      --success: #3dd68c;
+      --danger: #f07178;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      padding: 1rem 1.5rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      background: var(--panel);
+    }
+    header h1 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    header p {
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      flex: 1;
+      min-height: 0;
+    }
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .sidebar {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1.2rem;
+    }
+    .section-title {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 0.6rem;
+    }
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 1.35rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      background: #12151b;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: #1a1710;
+    }
+    .dropzone.has-file {
+      border-color: var(--success);
+      border-style: solid;
+    }
+    .dropzone input { display: none; }
+    .dropzone .icon { font-size: 1.7rem; margin-bottom: 0.35rem; }
+    .dropzone .label { font-size: 0.9rem; }
+    .dropzone .hint { font-size: 0.75rem; color: var(--muted); margin-top: 0.3rem; }
+    .file-name {
+      font-size: 0.8rem;
+      color: var(--success);
+      margin-top: 0.45rem;
+      word-break: break-all;
+    }
+    label.field {
+      display: block;
+      margin-bottom: 0.85rem;
+    }
+    label.field span {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 0.3rem;
+    }
+    label.field input[type="number"],
+    label.field select {
+      width: 100%;
+      background: #12151b;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.45rem 0.6rem;
+      border-radius: 6px;
+      font-size: 0.9rem;
+    }
+    label.field input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+    .range-row {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+    .range-row output {
+      min-width: 3.4rem;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.85rem;
+      color: var(--accent);
+    }
+    .btn-row {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    button {
+      appearance: none;
+      border: none;
+      border-radius: 7px;
+      padding: 0.55rem 0.9rem;
+      font-size: 0.9rem;
+      font-weight: 560;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #1a1205;
+      flex: 1;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-dim); }
+    .btn-secondary {
+      background: #2a2f3a;
+      color: var(--text);
+    }
+    .btn-secondary:hover:not(:disabled) { background: #353b48; }
+    .status {
+      font-size: 0.8rem;
+      color: var(--muted);
+      min-height: 1.2em;
+    }
+    .status.working { color: var(--accent); }
+    .status.ok { color: var(--success); }
+    .status.err { color: var(--danger); }
+    .main-col {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .viewer-wrap {
+      position: relative;
+      background: #0a0c10;
+      flex: 1;
+      min-height: 360px;
+    }
+    #canvas-container {
+      width: 100%;
+      height: 100%;
+      min-height: 360px;
+    }
+    .overlay-hint {
+      position: absolute;
+      bottom: 0.75rem;
+      left: 1rem;
+      right: 1rem;
+      pointer-events: none;
+      font-size: 0.75rem;
+      color: var(--muted);
+      text-align: center;
+    }
+    .transport-bar {
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      padding: 0.9rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+    .transport-top {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .time-readout {
+      font-variant-numeric: tabular-nums;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-left: auto;
+    }
+    .scrubber {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .scope-wrap {
+      height: 76px;
+      background: #12151b;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      position: relative;
+    }
+    .scope-wrap canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .scope-legend {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    .l-tag { color: var(--stereo-l); }
+    .r-tag { color: var(--stereo-r); }
+    .m-tag { color: var(--accent); }
+    .meta-box {
+      font-size: 0.75rem;
+      color: var(--muted);
+      background: #12151b;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.65rem 0.75rem;
+      line-height: 1.45;
+    }
+    .meta-box strong { color: var(--text); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>STL Record Player</h1>
+      <p>Load any record STL and play it back in Mono or Stereo</p>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div>
+        <div class="section-title">1. STL File</div>
+        <div class="dropzone" id="dropzone">
+          <input type="file" id="fileInput" accept=".stl" />
+          <div class="icon">💿</div>
+          <div class="label">Drop STL or click to choose</div>
+          <div class="hint">Binary or ASCII STL · mono or stereo grooves</div>
+          <div class="file-name" id="fileName"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-title">2. Playback &amp; Channels</div>
+        <label class="field">
+          <span>Output mode</span>
+          <select id="outputMode">
+            <option value="stereo" selected>Stereo (Outer = L, Inner = R)</option>
+            <option value="mono">Mono (Combined groove)</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Playback RPM</span>
+          <select id="rpm">
+            <option value="33.3">33⅓ RPM</option>
+            <option value="45" selected>45 RPM</option>
+            <option value="78">78 RPM</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Stereo width (0 = mono blend, 1 = full L/R)</span>
+          <div class="range-row">
+            <input type="range" id="stereoWidth" min="0" max="1" step="0.02" value="1.00" />
+            <output id="widthOut">1.00</output>
+          </div>
+        </label>
+
+        <label class="field">
+          <span>Volume / Gain</span>
+          <div class="range-row">
+            <input type="range" id="gainSlider" min="0" max="2" step="0.02" value="0.80" />
+            <output id="gainOut">0.80</output>
+          </div>
+        </label>
+
+        <label class="field">
+          <span>Audio sample rate (Hz)</span>
+          <select id="sampleRate">
+            <option value="22050">22050 Hz (fast)</option>
+            <option value="44100" selected>44100 Hz (standard)</option>
+          </select>
+        </label>
+      </div>
+
+      <div>
+        <div class="section-title">Detected STL Groove Info</div>
+        <div class="meta-box" id="metaBox">
+          No STL loaded yet.
+        </div>
+      </div>
+
+      <div class="status" id="status">Load an STL record file to begin.</div>
+    </aside>
+
+    <div class="main-col">
+      <main class="viewer-wrap">
+        <div id="canvas-container"></div>
+        <div class="overlay-hint">Drag to orbit · Scroll to zoom · Right-drag to pan · Spins flat around center spindle</div>
+      </main>
+
+      <section class="transport-bar">
+        <div class="transport-top">
+          <button class="btn-primary" id="btnPlay" disabled>Play</button>
+          <button class="btn-secondary" id="btnStop" disabled>Stop</button>
+          <button class="btn-secondary" id="btnExportWav" disabled>Export WAV</button>
+          <div class="time-readout" id="timeReadout">00:00.0 / 00:00.0</div>
+        </div>
+        <input type="range" class="scrubber" id="scrubber" min="0" max="1000" value="0" disabled />
+        <div class="scope-wrap">
+          <canvas id="scopeCanvas"></canvas>
+        </div>
+        <div class="scope-legend" id="scopeLegend">
+          <span><span class="l-tag">● Left (Outer groove)</span> · <span class="r-tag">● Right (Inner groove)</span></span>
+          <span class="m-tag" id="modeBadge">STEREO</span>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { STLLoader } from "three/addons/loaders/STLLoader.js";
+
+    // ---------- DOM ----------
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const fileNameEl = document.getElementById("fileName");
+    const outputModeEl = document.getElementById("outputMode");
+    const rpmEl = document.getElementById("rpm");
+    const stereoWidthEl = document.getElementById("stereoWidth");
+    const widthOut = document.getElementById("widthOut");
+    const gainSlider = document.getElementById("gainSlider");
+    const gainOut = document.getElementById("gainOut");
+    const sampleRateEl = document.getElementById("sampleRate");
+    const metaBox = document.getElementById("metaBox");
+    const statusEl = document.getElementById("status");
+    const btnPlay = document.getElementById("btnPlay");
+    const btnStop = document.getElementById("btnStop");
+    const btnExportWav = document.getElementById("btnExportWav");
+    const timeReadout = document.getElementById("timeReadout");
+    const scrubber = document.getElementById("scrubber");
+    const scopeCanvas = document.getElementById("scopeCanvas");
+    const modeBadge = document.getElementById("modeBadge");
+
+    // ---------- Three.js Scene ----------
+    const container = document.getElementById("canvas-container");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0a0c10);
+
+    const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 3000);
+    camera.position.set(85, 95, 115);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x223344, 0.9));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+    dirLight.position.set(50, 90, 60);
+    scene.add(dirLight);
+    const fillLight = new THREE.DirectionalLight(0x8899aa, 0.35);
+    fillLight.position.set(-40, 25, -40);
+    scene.add(fillLight);
+
+    const grid = new THREE.GridHelper(220, 22, 0x2a2f3a, 0x1a1d24);
+    grid.position.y = 0;
+    scene.add(grid);
+
+    // Turntable pivot at world (0,0,0) spinning strictly around world Y (spindle axis)
+    const turntablePivot = new THREE.Group();
+    scene.add(turntablePivot);
+
+    // Visual stylus / tonearm indicator
+    const stylusGroup = new THREE.Group();
+    const needleMat = new THREE.MeshStandardMaterial({ color: 0xe8a838, metalness: 0.5, roughness: 0.3 });
+    const armMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 70, 12), needleMat);
+    armMesh.rotation.z = Math.PI / 2;
+    armMesh.position.set(35, 5, 0);
+    const tipMesh = new THREE.Mesh(new THREE.ConeGeometry(1.4, 5, 12), new THREE.MeshStandardMaterial({ color: 0xff7b72 }));
+    tipMesh.rotation.x = Math.PI;
+    tipMesh.position.set(0, 3, 0);
+    stylusGroup.add(armMesh, tipMesh);
+    stylusGroup.visible = false;
+    scene.add(stylusGroup);
+
+    let discMesh = null;
+    let grooveInfo = null;
+    let audioCtx = null;
+    let activeSource = null;
+    let gainNode = null;
+    let isPlaying = false;
+    let playStartCtxTime = 0;
+    let playStartOffsetSec = 0;
+    let currentDurationSec = 0;
+    let synthesizedBuffer = null;
+
+    function resize() {
+      const w = container.clientWidth;
+      const h = container.clientHeight || 360;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+
+      const posSec = getCurrentPositionSec();
+      if (discMesh && grooveInfo) {
+        const rpm = parseFloat(rpmEl.value);
+        const revs = (posSec * rpm) / 60;
+        // Spin strictly around vertical world Y (the record spindle)
+        turntablePivot.rotation.set(0, -revs * Math.PI * 2, 0);
+
+        const progress = currentDurationSec > 0 ? Math.min(1, Math.max(0, posSec / currentDurationSec)) : 0;
+        const trackR = grooveInfo.rMax - progress * (grooveInfo.rMax - grooveInfo.rMin);
+        stylusGroup.visible = true;
+        stylusGroup.position.set(0, grooveInfo.thickness + 1.5, 0);
+        tipMesh.position.set(trackR, 2.5, 0);
+        armMesh.position.set(trackR + 35, 4.5, 0);
+      }
+
+      updateTransportUI(posSec);
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    // ---------- UI Events ----------
+    function setStatus(msg, kind = "") {
+      statusEl.textContent = msg;
+      statusEl.className = "status " + kind;
+    }
+
+    stereoWidthEl.addEventListener("input", () => {
+      widthOut.textContent = parseFloat(stereoWidthEl.value).toFixed(2);
+      rebuildAudioAndScope(false);
+    });
+
+    gainSlider.addEventListener("input", () => {
+      const g = parseFloat(gainSlider.value);
+      gainOut.textContent = g.toFixed(2);
+      if (gainNode && audioCtx) {
+        gainNode.gain.setTargetAtTime(g, audioCtx.currentTime, 0.015);
+      }
+    });
+
+    outputModeEl.addEventListener("change", () => {
+      modeBadge.textContent = outputModeEl.value.toUpperCase();
+      rebuildAudioAndScope(true);
+    });
+
+    rpmEl.addEventListener("change", () => {
+      rebuildAudioAndScope(true);
+    });
+
+    sampleRateEl.addEventListener("change", () => {
+      rebuildAudioAndScope(true);
+    });
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer.files.length) loadSTLFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files.length) loadSTLFile(fileInput.files[0]);
+    });
+
+    btnPlay.addEventListener("click", () => {
+      if (!synthesizedBuffer) return;
+      if (isPlaying) {
+        pausePlayback();
+      } else {
+        startPlayback(getCurrentPositionSec());
+      }
+    });
+
+    btnStop.addEventListener("click", () => {
+      stopPlayback(0);
+    });
+
+    scrubber.addEventListener("input", () => {
+      if (!currentDurationSec) return;
+      const frac = parseFloat(scrubber.value) / 1000;
+      const targetSec = frac * currentDurationSec;
+      const wasPlaying = isPlaying;
+      stopPlayback(targetSec);
+      if (wasPlaying) startPlayback(targetSec);
+    });
+
+    btnExportWav.addEventListener("click", () => {
+      if (!synthesizedBuffer) return;
+      const wavBlob = encodeWav(
+        synthesizedBuffer.left,
+        synthesizedBuffer.right,
+        synthesizedBuffer.sampleRate,
+        outputModeEl.value === "mono"
+      );
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(wavBlob);
+      a.download = `played-record-${outputModeEl.value}.wav`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      setStatus(`Exported WAV (${outputModeEl.value}).`, "ok");
+    });
+
+    // ---------- STL Loading & Groove Extraction ----------
+    async function loadSTLFile(file) {
+      stopPlayback(0);
+      setStatus("Parsing STL geometry…", "working");
+      fileNameEl.textContent = file.name;
+      dropzone.classList.add("has-file");
+
+      try {
+        const buffer = await file.arrayBuffer();
+        const loader = new STLLoader();
+        const geo = loader.parse(buffer);
+        geo.computeBoundingBox();
+
+        // Normalize orientation so disc thickness axis maps to +Z in geometry space,
+        // then rotate discMesh by -PI/2 around X so thickness becomes world +Y (spindle axis).
+        let bb = geo.boundingBox;
+        const sx = bb.max.x - bb.min.x;
+        const sy = bb.max.y - bb.min.y;
+        const sz = bb.max.z - bb.min.z;
+
+        if (sy < sx && sy < sz) {
+          // If Y is thinnest, rotate so thickness is along Z
+          geo.rotateX(Math.PI / 2);
+          geo.computeBoundingBox();
+          bb = geo.boundingBox;
+        }
+
+        const cx = 0.5 * (bb.min.x + bb.max.x);
+        const cy = 0.5 * (bb.min.y + bb.max.y);
+        const zMin = bb.min.z;
+        geo.translate(-cx, -cy, -zMin);
+        geo.computeVertexNormals();
+
+        if (discMesh) {
+          turntablePivot.remove(discMesh);
+          discMesh.geometry.dispose();
+          discMesh.material.dispose();
+        }
+        const mat = new THREE.MeshStandardMaterial({
+          color: 0x262932,
+          metalness: 0.25,
+          roughness: 0.42,
+          side: THREE.DoubleSide,
+        });
+        discMesh = new THREE.Mesh(geo, mat);
+        // Lay flat: record Z becomes world +Y, record X/Y stay in world XZ plane
+        discMesh.rotation.set(-Math.PI / 2, 0, 0);
+        turntablePivot.rotation.set(0, 0, 0);
+        turntablePivot.add(discMesh);
+
+        const box = new THREE.Box3().setFromObject(turntablePivot);
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        controls.target.set(0, center.y, 0);
+        const maxDim = Math.max(size.x, size.y, size.z);
+        camera.position.set(maxDim * 0.85, maxDim * 0.75, maxDim * 0.85);
+        controls.update();
+
+        grooveInfo = extractGrooveSignals(geo);
+
+        metaBox.innerHTML =
+          `<strong>Triangles:</strong> ${(geo.attributes.position.count / 3).toLocaleString()}<br />` +
+          `<strong>Groove Radius Span:</strong> ${grooveInfo.rMin.toFixed(1)} mm → ${grooveInfo.rMax.toFixed(1)} mm<br />` +
+          `<strong>Est. Groove Turns:</strong> ~${grooveInfo.totalTurns.toFixed(1)} turns<br />` +
+          `<strong>Disc Thickness:</strong> ${grooveInfo.thickness.toFixed(2)} mm`;
+
+        btnPlay.disabled = false;
+        btnStop.disabled = false;
+        btnExportWav.disabled = false;
+        scrubber.disabled = false;
+
+        rebuildAudioAndScope(true);
+        setStatus(`Loaded ${file.name}. Ready to play in Mono or Stereo.`, "ok");
+      } catch (err) {
+        console.error(err);
+        setStatus("Could not parse STL file: " + err.message, "err");
+      }
+    }
+
+    function extractGrooveSignals(geo) {
+      const pos = geo.attributes.position;
+      const nVerts = pos.count;
+
+      let maxR = 0;
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      for (let i = 0; i < nVerts; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        const r = Math.hypot(x, y);
+        if (r > maxR) maxR = r;
+        if (z < minZ) minZ = z;
+        if (z > maxZ) maxZ = z;
+      }
+
+      const thickness = Math.max(0.1, maxZ - minZ);
+      const zThreshold = minZ + thickness * 0.25;
+      const rOuterBound = maxR * 0.94;
+      const rInnerBound = maxR * 0.16;
+
+      const pts = [];
+      let grooveRMin = Infinity;
+      let grooveRMax = -Infinity;
+
+      for (let i = 0; i < nVerts; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        if (z < zThreshold) continue;
+        const r = Math.hypot(x, y);
+        if (r < rInnerBound || r > rOuterBound) continue;
+        const angle = Math.atan2(y, x);
+        pts.push({ r, z, angle });
+        if (r < grooveRMin) grooveRMin = r;
+        if (r > grooveRMax) grooveRMax = r;
+      }
+
+      if (!isFinite(grooveRMin) || !isFinite(grooveRMax) || grooveRMax <= grooveRMin) {
+        grooveRMin = maxR * 0.25;
+        grooveRMax = maxR * 0.85;
+      }
+
+      const angBins = 720;
+      const binBucket = Array.from({ length: angBins }, () => []);
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        const normAng = (p.angle + Math.PI) / (Math.PI * 2);
+        const b = Math.min(angBins - 1, Math.floor(normAng * angBins));
+        binBucket[b].push(p);
+      }
+
+      const stepsPerRev = 360;
+      const estTurns = Math.max(1, (grooveRMax - grooveRMin) / 1.5);
+      const maxSteps = Math.min(25000, Math.ceil(estTurns * stepsPerRev * 1.5));
+
+      const outerSeries = [];
+      const innerSeries = [];
+      const monoSeries = [];
+
+      let currentR = grooveRMax;
+      const bandHalfWidth = Math.max(0.8, (grooveRMax - grooveRMin) * 0.18);
+      const radialStep = (grooveRMax - grooveRMin) / Math.max(stepsPerRev, estTurns * stepsPerRev);
+
+      for (let s = 0; s < maxSteps; s++) {
+        const theta = (s / stepsPerRev) * Math.PI * 2;
+        const wrapped = Math.atan2(Math.sin(theta), Math.cos(theta));
+        const normAng = (wrapped + Math.PI) / (Math.PI * 2);
+        const b = Math.min(angBins - 1, Math.floor(normAng * angBins));
+
+        let sumAll = 0, cntAll = 0;
+        let sumOuter = 0, cntOuter = 0;
+        let sumInner = 0, cntInner = 0;
+        let sumR = 0, cntR = 0;
+
+        for (let db = -2; db <= 2; db++) {
+          const idx = (b + db + angBins) % angBins;
+          const bucket = binBucket[idx];
+          for (let k = 0; k < bucket.length; k++) {
+            const pt = bucket[k];
+            if (Math.abs(pt.r - currentR) <= bandHalfWidth) {
+              sumAll += pt.z;
+              cntAll++;
+              sumR += pt.r;
+              cntR++;
+              if (pt.r >= currentR) {
+                sumOuter += pt.z;
+                cntOuter++;
+              } else {
+                sumInner += pt.z;
+                cntInner++;
+              }
+            }
+          }
+        }
+
+        const fallbackZ = minZ + thickness * 0.5;
+        const mVal = cntAll > 0 ? sumAll / cntAll : fallbackZ;
+        const lVal = cntOuter > 0 ? sumOuter / cntOuter : mVal;
+        const rVal = cntInner > 0 ? sumInner / cntInner : mVal;
+
+        monoSeries.push(mVal);
+        outerSeries.push(lVal);
+        innerSeries.push(rVal);
+
+        if (cntR > 0) {
+          currentR = 0.7 * currentR + 0.3 * (sumR / cntR);
+        }
+
+        currentR -= radialStep;
+        if (currentR < grooveRMin) break;
+      }
+
+      function normalizeSignal(arr) {
+        const out = new Float32Array(arr.length);
+        let mean = 0;
+        for (let i = 0; i < arr.length; i++) mean += arr[i];
+        mean /= Math.max(1, arr.length);
+
+        let peak = 0;
+        for (let i = 0; i < arr.length; i++) {
+          const v = arr[i] - mean;
+          out[i] = v;
+          const a = Math.abs(v);
+          if (a > peak) peak = a;
+        }
+        if (peak < 1e-7) peak = 1;
+        for (let i = 0; i < out.length; i++) {
+          out[i] = Math.max(-1, Math.min(1, out[i] / peak));
+        }
+        return out;
+      }
+
+      return {
+        rMin: grooveRMin,
+        rMax: grooveRMax,
+        totalTurns: Math.max(0.5, monoSeries.length / stepsPerRev),
+        thickness,
+        rawLeft: normalizeSignal(outerSeries),
+        rawRight: normalizeSignal(innerSeries),
+        rawMono: normalizeSignal(monoSeries),
+      };
+    }
+
+    // ---------- Audio Synthesis ----------
+    function rebuildAudioAndScope(resetPos) {
+      if (!grooveInfo) return;
+      const wasPlaying = isPlaying;
+      const prevPos = getCurrentPositionSec();
+      if (wasPlaying) stopPlayback(prevPos);
+
+      const rpm = parseFloat(rpmEl.value);
+      const sampleRate = parseInt(sampleRateEl.value, 10);
+      const width = parseFloat(stereoWidthEl.value);
+      const mode = outputModeEl.value;
+
+      const secondsPerRev = 60 / rpm;
+      const durationSec = Math.max(0.25, grooveInfo.totalTurns * secondsPerRev);
+      currentDurationSec = durationSec;
+
+      const totalSamples = Math.max(1, Math.floor(durationSec * sampleRate));
+      const leftOut = new Float32Array(totalSamples);
+      const rightOut = new Float32Array(totalSamples);
+
+      const srcL = grooveInfo.rawLeft;
+      const srcR = grooveInfo.rawRight;
+      const srcM = grooveInfo.rawMono;
+      const srcLen = srcM.length;
+
+      function sampleInterp(arr, pos) {
+        const clamped = Math.max(0, Math.min(arr.length - 1.0001, pos));
+        const i0 = Math.floor(clamped);
+        const frac = clamped - i0;
+        const i1 = Math.min(arr.length - 1, i0 + 1);
+        return arr[i0] * (1 - frac) + arr[i1] * frac;
+      }
+
+      // Light one-pole smoothing to tame harsh mesh stair-stepping
+      let smoothL = 0, smoothR = 0;
+      const alpha = 0.25;
+
+      for (let i = 0; i < totalSamples; i++) {
+        const t = i / totalSamples;
+        const srcPos = t * (srcLen - 1);
+
+        const m = sampleInterp(srcM, srcPos);
+        let l = sampleInterp(srcL, srcPos);
+        let r = sampleInterp(srcR, srcPos);
+
+        l = m * (1 - width) + l * width;
+        r = m * (1 - width) + r * width;
+
+        smoothL += alpha * (l - smoothL);
+        smoothR += alpha * (r - smoothR);
+
+        if (mode === "mono") {
+          const avg = 0.5 * (smoothL + smoothR);
+          leftOut[i] = avg;
+          rightOut[i] = avg;
+        } else {
+          leftOut[i] = smoothL;
+          rightOut[i] = smoothR;
+        }
+      }
+
+      synthesizedBuffer = { left: leftOut, right: rightOut, sampleRate };
+      drawScope(leftOut, rightOut, mode === "mono");
+
+      if (resetPos) {
+        playStartOffsetSec = 0;
+        scrubber.value = "0";
+      } else {
+        playStartOffsetSec = Math.min(prevPos, currentDurationSec);
+      }
+      updateTransportUI(playStartOffsetSec);
+
+      if (wasPlaying) {
+        startPlayback(playStartOffsetSec);
+      }
+    }
+
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new Ctx();
+        gainNode = audioCtx.createGain();
+        gainNode.gain.value = parseFloat(gainSlider.value);
+        gainNode.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+    }
+
+    function startPlayback(offsetSec) {
+      if (!synthesizedBuffer) return;
+      ensureAudioContext();
+
+      if (activeSource) {
+        try { activeSource.stop(); } catch (_) {}
+        activeSource.disconnect();
+        activeSource = null;
+      }
+
+      const clampedOffset = Math.max(0, Math.min(offsetSec, Math.max(0, currentDurationSec - 0.02)));
+      const { left, right, sampleRate } = synthesizedBuffer;
+      const ab = audioCtx.createBuffer(2, left.length, sampleRate);
+      ab.copyToChannel(left, 0);
+      ab.copyToChannel(right, 1);
+
+      const src = audioCtx.createBufferSource();
+      src.buffer = ab;
+      src.connect(gainNode);
+      src.onended = () => {
+        if (isPlaying && getCurrentPositionSec() >= currentDurationSec - 0.05) {
+          stopPlayback(0);
+        }
+      };
+
+      src.start(0, clampedOffset);
+      activeSource = src;
+      playStartCtxTime = audioCtx.currentTime;
+      playStartOffsetSec = clampedOffset;
+      isPlaying = true;
+      btnPlay.textContent = "Pause";
+      setStatus(`Playing in ${outputModeEl.value.toUpperCase()}…`, "working");
+    }
+
+    function pausePlayback() {
+      if (!isPlaying) return;
+      playStartOffsetSec = getCurrentPositionSec();
+      isPlaying = false;
+      if (activeSource) {
+        try { activeSource.stop(); } catch (_) {}
+        activeSource.disconnect();
+        activeSource = null;
+      }
+      btnPlay.textContent = "Play";
+      setStatus("Paused.", "ok");
+    }
+
+    function stopPlayback(resetSec = 0) {
+      isPlaying = false;
+      if (activeSource) {
+        try { activeSource.stop(); } catch (_) {}
+        activeSource.disconnect();
+        activeSource = null;
+      }
+      playStartOffsetSec = resetSec;
+      btnPlay.textContent = "Play";
+      updateTransportUI(resetSec);
+      if (synthesizedBuffer) setStatus("Stopped.", "ok");
+    }
+
+    function getCurrentPositionSec() {
+      if (!isPlaying || !audioCtx) return playStartOffsetSec;
+      const elapsed = audioCtx.currentTime - playStartCtxTime;
+      return Math.min(currentDurationSec, playStartOffsetSec + elapsed);
+    }
+
+    function formatTime(sec) {
+      const s = Math.max(0, sec || 0);
+      const mins = Math.floor(s / 60);
+      const rem = s % 60;
+      return `${String(mins).padStart(2, "0")}:${rem.toFixed(1).padStart(4, "0")}`;
+    }
+
+    function updateTransportUI(posSec) {
+      timeReadout.textContent = `${formatTime(posSec)} / ${formatTime(currentDurationSec)}`;
+      if (currentDurationSec > 0 && document.activeElement !== scrubber) {
+        scrubber.value = String(Math.round((posSec / currentDurationSec) * 1000));
+      }
+    }
+
+    function drawScope(left, right, isMono) {
+      const dpr = window.devicePixelRatio || 1;
+      const w = scopeCanvas.clientWidth || 600;
+      const h = scopeCanvas.clientHeight || 76;
+      scopeCanvas.width = w * dpr;
+      scopeCanvas.height = h * dpr;
+      const ctx = scopeCanvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = "#12151b";
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = "#252a34";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.5);
+      ctx.lineTo(w, h * 0.5);
+      ctx.stroke();
+
+      function plotWave(arr, color) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        const step = Math.max(1, Math.floor(arr.length / w));
+        for (let x = 0; x < w; x++) {
+          let min = 1, max = -1;
+          const start = x * step;
+          for (let i = 0; i < step && start + i < arr.length; i++) {
+            const v = arr[start + i];
+            if (v < min) min = v;
+            if (v > max) max = v;
+          }
+          const y1 = (1 - max) * 0.5 * h;
+          const y2 = (1 - min) * 0.5 * h;
+          ctx.moveTo(x, y1);
+          ctx.lineTo(x, y2);
+        }
+        ctx.stroke();
+      }
+
+      if (isMono) {
+        plotWave(left, "#e8a838");
+      } else {
+        plotWave(left, "#56b6ff");
+        plotWave(right, "#ff7b72");
+      }
+    }
+
+    function encodeWav(left, right, sampleRate, mono) {
+      const numChannels = mono ? 1 : 2;
+      const length = left.length;
+      const bytesPerSample = 2;
+      const dataSize = length * numChannels * bytesPerSample;
+      const buffer = new ArrayBuffer(44 + dataSize);
+      const view = new DataView(buffer);
+
+      function writeStr(offset, str) {
+        for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+      }
+
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + dataSize, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, numChannels, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * numChannels * bytesPerSample, true);
+      view.setUint16(32, numChannels * bytesPerSample, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, dataSize, true);
+
+      let offset = 44;
+      for (let i = 0; i < length; i++) {
+        if (mono) {
+          const s = Math.max(-1, Math.min(1, left[i]));
+          view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+          offset += 2;
+        } else {
+          const l = Math.max(-1, Math.min(1, left[i]));
+          const r = Math.max(-1, Math.min(1, right[i]));
+          view.setInt16(offset, l < 0 ? l * 0x8000 : l * 0x7fff, true);
+          view.setInt16(offset + 2, r < 0 ? r * 0x8000 : r * 0x7fff, true);
+          offset += 4;
+        }
+      }
+      return new Blob([buffer], { type: "audio/wav" });
+    }
+  </script>
+</body>
+</html>
