@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Song → 3D Printable Record (Mono &amp; Stereo · Circular Groove)</title>
+  <title>Delta XY Needle Record Player · Double-Sided Record</title>
   <style>
     :root {
       --bg: #0f1115;
       --panel: #1a1d24;
+      --panel-2: #12151b;
       --border: #2a2f3a;
       --text: #e8eaed;
       --muted: #9aa0a6;
@@ -15,6 +16,9 @@
       --accent-dim: #c48a2a;
       --stereo-l: #56b6ff;
       --stereo-r: #ff7b72;
+      --tower-a: #56b6ff;
+      --tower-b: #3dd68c;
+      --tower-c: #c678dd;
       --success: #3dd68c;
       --danger: #f07178;
     }
@@ -28,55 +32,73 @@
       flex-direction: column;
     }
     header {
-      padding: 1rem 1.5rem;
+      padding: 0.9rem 1.5rem;
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
+      justify-content: space-between;
       gap: 1rem;
       background: var(--panel);
+      flex-wrap: wrap;
     }
     header h1 {
-      font-size: 1.25rem;
+      font-size: 1.2rem;
       font-weight: 600;
       letter-spacing: -0.02em;
     }
     header p {
       color: var(--muted);
-      font-size: 0.85rem;
+      font-size: 0.83rem;
+    }
+    .header-badges {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .badge {
+      font-size: 0.75rem;
+      padding: 0.25rem 0.6rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
     }
     .layout {
       display: grid;
-      grid-template-columns: 340px 1fr;
+      grid-template-columns: 365px 1fr;
       flex: 1;
       min-height: 0;
     }
-    @media (max-width: 900px) {
+    @media (max-width: 960px) {
       .layout { grid-template-columns: 1fr; }
     }
     .sidebar {
       background: var(--panel);
       border-right: 1px solid var(--border);
-      padding: 1.25rem;
+      padding: 1.15rem;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 1.25rem;
+      gap: 1.15rem;
+      max-height: calc(100vh - 64px);
     }
     .section-title {
       font-size: 0.7rem;
       text-transform: uppercase;
       letter-spacing: 0.08em;
       color: var(--muted);
-      margin-bottom: 0.6rem;
+      margin-bottom: 0.55rem;
     }
     .dropzone {
       border: 2px dashed var(--border);
       border-radius: 10px;
-      padding: 1.5rem 1rem;
+      padding: 1rem 0.85rem;
       text-align: center;
       cursor: pointer;
       transition: border-color 0.2s, background 0.2s;
-      background: #12151b;
+      background: var(--panel-2);
     }
     .dropzone:hover, .dropzone.dragover {
       border-color: var(--accent);
@@ -87,89 +109,101 @@
       border-style: solid;
     }
     .dropzone input { display: none; }
-    .dropzone .icon { font-size: 1.8rem; margin-bottom: 0.4rem; }
-    .dropzone .label { font-size: 0.9rem; }
-    .dropzone .hint { font-size: 0.75rem; color: var(--muted); margin-top: 0.35rem; }
+    .dropzone .icon { font-size: 1.4rem; margin-bottom: 0.2rem; }
+    .dropzone .label { font-size: 0.85rem; }
+    .dropzone .hint { font-size: 0.71rem; color: var(--muted); margin-top: 0.2rem; }
     .file-name {
-      font-size: 0.8rem;
+      font-size: 0.76rem;
       color: var(--success);
-      margin-top: 0.5rem;
+      margin-top: 0.35rem;
       word-break: break-all;
+    }
+    .side-b-box {
+      margin-top: 0.65rem;
+      padding: 0.65rem;
+      border-radius: 8px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
     }
     label.field {
       display: block;
-      margin-bottom: 0.85rem;
+      margin-bottom: 0.7rem;
     }
-    label.field span {
+    label.field > span {
       display: block;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       color: var(--muted);
-      margin-bottom: 0.3rem;
+      margin-bottom: 0.25rem;
     }
     label.field input[type="number"],
     label.field select {
       width: 100%;
-      background: #12151b;
+      background: var(--panel-2);
       border: 1px solid var(--border);
       color: var(--text);
-      padding: 0.45rem 0.6rem;
+      padding: 0.42rem 0.55rem;
       border-radius: 6px;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
     }
     label.field input[type="range"] {
       width: 100%;
       accent-color: var(--accent);
     }
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.6rem;
+    }
     label.checkbox-field {
       display: flex;
       align-items: center;
       gap: 0.5rem;
-      margin-bottom: 0.55rem;
-      font-size: 0.85rem;
+      margin-bottom: 0.48rem;
+      font-size: 0.82rem;
       color: var(--text);
       cursor: pointer;
     }
     label.checkbox-field input[type="checkbox"] {
       accent-color: var(--accent);
-      width: 16px;
-      height: 16px;
+      width: 15px;
+      height: 15px;
     }
     .mode-note {
-      font-size: 0.73rem;
+      font-size: 0.72rem;
       color: var(--muted);
-      margin-top: -0.25rem;
-      margin-bottom: 0.85rem;
+      margin-top: -0.1rem;
+      margin-bottom: 0.7rem;
       line-height: 1.35;
     }
     .range-row {
       display: flex;
       align-items: center;
-      gap: 0.6rem;
+      gap: 0.55rem;
     }
     .range-row output {
-      min-width: 3.2rem;
+      min-width: 3.4rem;
       text-align: right;
       font-variant-numeric: tabular-nums;
-      font-size: 0.85rem;
+      font-size: 0.82rem;
       color: var(--accent);
     }
     .btn-row {
       display: flex;
-      gap: 0.5rem;
+      gap: 0.45rem;
       flex-wrap: wrap;
     }
     button {
       appearance: none;
       border: none;
       border-radius: 7px;
-      padding: 0.55rem 0.85rem;
-      font-size: 0.88rem;
+      padding: 0.5rem 0.72rem;
+      font-size: 0.84rem;
       font-weight: 560;
       cursor: pointer;
       transition: background 0.15s, opacity 0.15s;
     }
     button:disabled {
-      opacity: 0.45;
+      opacity: 0.42;
       cursor: not-allowed;
     }
     .btn-primary {
@@ -178,6 +212,11 @@
       flex: 1 1 100%;
     }
     .btn-primary:hover:not(:disabled) { background: var(--accent-dim); }
+    .btn-play {
+      background: var(--success);
+      color: #072114;
+      flex: 1;
+    }
     .btn-secondary {
       background: #2a2f3a;
       color: var(--text);
@@ -185,47 +224,20 @@
     }
     .btn-secondary:hover:not(:disabled) { background: #353b48; }
     .status {
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       color: var(--muted);
       min-height: 1.2em;
     }
     .status.working { color: var(--accent); }
     .status.ok { color: var(--success); }
     .status.err { color: var(--danger); }
-    .viewer-wrap {
-      position: relative;
-      background: #0a0c10;
-      min-height: 420px;
-    }
-    #canvas-container {
-      width: 100%;
-      height: 100%;
-      min-height: 480px;
-    }
-    .overlay-hint {
-      position: absolute;
-      bottom: 1rem;
-      left: 1rem;
-      right: 1rem;
-      pointer-events: none;
-      font-size: 0.75rem;
-      color: var(--muted);
-      text-align: center;
-    }
-    .notes {
-      font-size: 0.75rem;
-      color: var(--muted);
-      line-height: 1.45;
-      border-top: 1px solid var(--border);
-      padding-top: 0.9rem;
-    }
-    .notes strong { color: #c8ccd2; }
     .waveform {
-      height: 60px;
-      background: #12151b;
+      height: 52px;
+      background: var(--panel-2);
       border-radius: 6px;
       overflow: hidden;
-      margin-top: 0.4rem;
+      margin-top: 0.45rem;
+      border: 1px solid var(--border);
     }
     .waveform canvas {
       width: 100%;
@@ -241,27 +253,110 @@
     }
     .wave-legend .l-tag { color: var(--stereo-l); }
     .wave-legend .r-tag { color: var(--stereo-r); }
+    .viewer-wrap {
+      position: relative;
+      background: #0a0c10;
+      min-height: 500px;
+      display: flex;
+      flex-direction: column;
+    }
+    #canvas-container {
+      flex: 1;
+      width: 100%;
+      min-height: 460px;
+    }
+    .telemetry {
+      position: absolute;
+      top: 0.85rem;
+      left: 0.85rem;
+      background: rgba(18, 21, 27, 0.86);
+      backdrop-filter: blur(6px);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.65rem 0.8rem;
+      font-size: 0.75rem;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.45;
+      pointer-events: none;
+    }
+    .telemetry .t-row { display: flex; justify-content: space-between; gap: 1rem; }
+    .telemetry .a { color: var(--tower-a); }
+    .telemetry .b { color: var(--tower-b); }
+    .telemetry .c { color: var(--tower-c); }
+    .transport {
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      padding: 0.65rem 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .transport input[type="range"] {
+      flex: 1;
+      min-width: 150px;
+      accent-color: var(--accent);
+    }
+    .time-readout {
+      font-size: 0.78rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      min-width: 7.5rem;
+      text-align: right;
+    }
+    .overlay-hint {
+      position: absolute;
+      bottom: 0.8rem;
+      right: 1rem;
+      pointer-events: none;
+      font-size: 0.73rem;
+      color: var(--muted);
+    }
   </style>
 </head>
 <body>
   <header>
     <div>
-      <h1>Song → 3D Printable Record</h1>
-      <p>Convert audio into a circular or spiral V-groove disc (STL + CSV) at 33⅓ RPM</p>
+      <h1>Delta XY Needle Record Player</h1>
+      <p>Double-sided grooves (Side A &amp; Side B) · Infinite loop · Flip record over · Audio, STL &amp; CSV</p>
+    </div>
+    <div class="header-badges">
+      <div class="badge" id="sideBadge">Side A (Top)</div>
+      <div class="badge" id="kinStatus">Effector: ready</div>
     </div>
   </header>
 
   <div class="layout">
     <aside class="sidebar">
       <div>
-        <div class="section-title">1. Audio</div>
+        <div class="section-title">1. Side A &amp; Side B Sources</div>
         <div class="dropzone" id="dropzone">
-          <input type="file" id="fileInput" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a" />
-          <div class="icon">♪</div>
-          <div class="label">Drop OGG / audio or click to choose</div>
-          <div class="hint">OGG / WAV / MP3 · e.g. 1.33 s reversed clip</div>
+          <input type="file" id="fileInput" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a,.stl,.csv,text/csv" />
+          <div class="icon">♪ / ◇</div>
+          <div class="label">Side A: Drop Audio, STL, or CSV or click</div>
+          <div class="hint">Primary groove &amp; audio source</div>
           <div class="file-name" id="fileName"></div>
         </div>
+        <div class="btn-row" style="margin-top:0.45rem;">
+          <button class="btn-secondary" id="btnPickStlCsv" type="button">Load STL / CSV</button>
+          <button class="btn-secondary" id="btnTestTone" type="button">Test Sweep A</button>
+        </div>
+
+        <div class="side-b-box">
+          <label class="checkbox-field" style="margin-bottom:0.45rem;">
+            <input type="checkbox" id="doubleSided" checked />
+            <span>Double-sided record (cut grooves on both faces)</span>
+          </label>
+          <div id="sideBControls">
+            <div class="btn-row">
+              <button class="btn-secondary" id="btnPickSideBAudio" type="button">Side B Audio File</button>
+              <button class="btn-secondary" id="btnSideBTone" type="button">Side B Tone</button>
+            </div>
+            <input type="file" id="sideBFileInput" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a" style="display:none" />
+            <div class="file-name" id="sideBFileName" style="color:var(--stereo-l);">Side B: Mirrors Side A unless loaded</div>
+          </div>
+        </div>
+
         <div class="waveform" id="waveWrap" style="display:none">
           <canvas id="waveCanvas"></canvas>
         </div>
@@ -272,96 +367,157 @@
       </div>
 
       <div>
-        <div class="section-title">2. Record geometry</div>
+        <div class="section-title">2. Record Geometry &amp; Playback</div>
         <label class="checkbox-field">
           <input type="checkbox" id="circularGroove" checked />
-          <span>Circular groove (single closed 360° circle)</span>
+          <span>Circular groove (single closed 360° loop)</span>
         </label>
-        <p class="mode-note" id="groovePathNote">
-          Circular mode maps the entire selected clip around one closed circle at Groove radius.
-        </p>
+        <label class="checkbox-field">
+          <input type="checkbox" id="playFullRecord" checked />
+          <span>Play entire record / full clip duration</span>
+        </label>
+        <label class="checkbox-field">
+          <input type="checkbox" id="loopForever" checked />
+          <span>Loop music &amp; needle forever</span>
+        </label>
+        <p class="mode-note" id="groovePathNote"></p>
+        <div class="two-col">
+          <label class="field">
+            <span>Diameter (mm)</span>
+            <input type="number" id="diameter" value="120" min="60" max="240" step="1" />
+          </label>
+          <label class="field">
+            <span>Center hole (mm)</span>
+            <input type="number" id="hole" value="7.2" min="3" max="20" step="0.1" />
+          </label>
+        </div>
+        <div class="two-col">
+          <label class="field">
+            <span>Groove radius (mm)</span>
+            <input type="number" id="outerR" value="45" min="15" max="110" step="0.5" />
+          </label>
+          <label class="field">
+            <span>Inner R spiral (mm)</span>
+            <input type="number" id="innerR" value="22" min="10" max="80" step="0.5" />
+          </label>
+        </div>
+        <div class="two-col">
+          <label class="field">
+            <span>Thickness (mm)</span>
+            <input type="number" id="thickness" value="2.4" min="1.2" max="8" step="0.1" />
+          </label>
+          <label class="field">
+            <span>Groove pitch (mm)</span>
+            <input type="number" id="pitch" value="1.6" min="0.5" max="3" step="0.05" />
+          </label>
+        </div>
+        <div class="btn-row">
+          <button class="btn-secondary" id="btnFlipRecord" type="button">Flip Record Over (Side A/B)</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-title">3. Delta XY Rig &amp; Needle</div>
+        <div class="two-col">
+          <label class="field">
+            <span>Tower radius (mm)</span>
+            <input type="number" id="towerR" value="95" min="65" max="180" step="1" />
+          </label>
+          <label class="field">
+            <span>Effector R (mm)</span>
+            <input type="number" id="effectorR" value="14" min="5" max="35" step="0.5" />
+          </label>
+        </div>
+        <div class="two-col">
+          <label class="field">
+            <span>Rod length L (mm)</span>
+            <input type="number" id="rodLen" value="115" min="70" max="240" step="1" />
+          </label>
+          <label class="field">
+            <span>Tower height (mm)</span>
+            <input type="number" id="towerH" value="110" min="60" max="220" step="2" />
+          </label>
+        </div>
         <label class="field">
-          <span>Diameter (mm)</span>
-          <input type="number" id="diameter" value="120" min="60" max="300" step="1" />
+          <span>Delta needle tracking mode</span>
+          <select id="deltaMode">
+            <option value="follow" selected>Stationary disc · Delta effector orbits groove</option>
+            <option value="spin_track">Spinning platter · Delta effector radial/groove track</option>
+          </select>
         </label>
         <label class="field">
-          <span>Center hole diameter (mm)</span>
-          <input type="number" id="hole" value="7.2" min="3" max="20" step="0.1" />
-        </label>
-        <label class="field">
-          <span>Groove / outer radius (mm)</span>
-          <input type="number" id="outerR" value="45" min="15" max="140" step="0.5" />
-        </label>
-        <label class="field">
-          <span>Inner groove radius (mm, spiral mode)</span>
-          <input type="number" id="innerR" value="22" min="10" max="80" step="0.5" />
-        </label>
-        <label class="field">
-          <span>Disc thickness (mm)</span>
-          <input type="number" id="thickness" value="2.0" min="1" max="6" step="0.1" />
-        </label>
-        <label class="field">
-          <span>Groove pitch / half-band width (mm)</span>
-          <input type="number" id="pitch" value="1.6" min="0.5" max="3" step="0.05" />
+          <span>Stylus audio excursion scale</span>
+          <div class="range-row">
+            <input type="range" id="stylusExcursion" min="0" max="3" step="0.05" value="1.0" />
+            <output id="excOut">1.00×</output>
+          </div>
         </label>
       </div>
 
       <div>
-        <div class="section-title">3. Audio encoding</div>
-        <label class="field">
-          <span>Channel mode</span>
-          <select id="channelMode">
-            <option value="mono">Mono (vertical groove depth)</option>
-            <option value="stereo" selected>Stereo (L outer wall / R inner wall)</option>
-          </select>
-        </label>
-        <p class="mode-note" id="modeNote">
-          Stereo encodes Left into outer groove wall modulation and Right into inner groove wall modulation.
-        </p>
-        <label class="field">
-          <span>Playback RPM</span>
-          <select id="rpm">
-            <option value="33.333333333333336" selected>33⅓</option>
-            <option value="45">45</option>
-            <option value="78">78</option>
-          </select>
-        </label>
+        <div class="section-title">4. Groove &amp; Playback</div>
+        <div class="two-col">
+          <label class="field">
+            <span>Channels</span>
+            <select id="channelMode">
+              <option value="mono">Mono (depth)</option>
+              <option value="stereo" selected>Stereo (L/R walls)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Playback RPM</span>
+            <select id="rpm">
+              <option value="33.333333333333336" selected>33⅓</option>
+              <option value="45">45</option>
+              <option value="78">78</option>
+            </select>
+          </label>
+        </div>
         <label class="field">
           <span>Groove depth amplitude (mm)</span>
           <div class="range-row">
-            <input type="range" id="amplitude" min="0.1" max="0.8" step="0.01" value="0.40" />
-            <output id="ampOut">0.40</output>
+            <input type="range" id="amplitude" min="0.08" max="0.65" step="0.01" value="0.32" />
+            <output id="ampOut">0.32</output>
           </div>
         </label>
-        <label class="field">
-          <span>Samples around circle / per revolution</span>
-          <input type="number" id="samplesPerRev" value="1800" min="120" max="7200" step="60" />
-        </label>
-        <label class="field">
-          <span>Clip duration to encode (s)</span>
-          <input type="number" id="maxDuration" value="1.33" min="0.1" max="120" step="0.01" />
-        </label>
+        <div class="two-col">
+          <label class="field">
+            <span>Samples / rev</span>
+            <input type="number" id="samplesPerRev" value="1200" min="120" max="4800" step="60" />
+          </label>
+          <label class="field">
+            <span>Custom max clip (s)</span>
+            <input type="number" id="maxDuration" value="1.33" min="0.1" max="600" step="0.01" />
+          </label>
+        </div>
       </div>
 
       <div class="btn-row">
-        <button class="btn-primary" id="btnGenerate" disabled>Generate record</button>
-        <button class="btn-secondary" id="btnExportStl" disabled>Download STL</button>
-        <button class="btn-secondary" id="btnExportCsv" disabled>Download CSV</button>
+        <button class="btn-primary" id="btnGenerate" disabled>Generate Double-Sided Record</button>
+        <button class="btn-secondary" id="btnExportStl" disabled>STL</button>
+        <button class="btn-secondary" id="btnExportCsv" disabled>CSV</button>
       </div>
-      <div class="status" id="status">Load an OGG or audio file to begin.</div>
-
-      <div class="notes">
-        <strong>Notes for printing &amp; CSV</strong><br />
-        - At 33⅓ RPM, 1 full revolution = 1.80 s (360°). A 1.33 s clip spans ~266° in real time or maps smoothly around one full 360° closed circle.<br />
-        - Circular mode creates a single closed loop (no spiral pitch) so the entire sound stays on one circle.<br />
-        - CSV exports radial/XY coordinates, trough Z, depth, and normalized L/R samples per step.<br />
-        - Scale is in millimetres (1 unit = 1 mm).
-      </div>
+      <div class="status" id="status">Load audio, an STL, or a CSV file to start.</div>
     </aside>
 
     <main class="viewer-wrap">
-      <div id="canvas-container"></div>
-      <div class="overlay-hint">Drag to orbit · Scroll to zoom · Right-drag to pan</div>
+      <div id="canvas-container">
+        <div class="telemetry" id="telemetry">
+          <div class="t-row"><span>Effector (X, Y, Z):</span><span id="telXYZ">0.0, 0.0, 12.0</span></div>
+          <div class="t-row"><span class="a">Tower A (90°):</span><span id="telA">z = 95.0 mm</span></div>
+          <div class="t-row"><span class="b">Tower B (210°):</span><span id="telB">z = 95.0 mm</span></div>
+          <div class="t-row"><span class="c">Tower C (330°):</span><span id="telC">z = 95.0 mm</span></div>
+          <div class="t-row"><span>Groove Depth / L·R:</span><span id="telSig">0.00 mm · 0.00 / 0.00</span></div>
+        </div>
+        <div class="overlay-hint">Drag to orbit · Scroll to zoom · Right-drag to pan</div>
+      </div>
+      <div class="transport">
+        <button class="btn-play" id="btnPlay" disabled>Play Record</button>
+        <button class="btn-secondary" id="btnStop" disabled>Stop</button>
+        <button class="btn-secondary" id="btnFlipTransport" type="button">Flip Side</button>
+        <input type="range" id="scrubber" min="0" max="1" step="0.001" value="0" disabled />
+        <div class="time-readout" id="timeReadout">0.00 s / 0.00 s</div>
+      </div>
     </main>
   </div>
 
@@ -378,55 +534,119 @@
     import * as THREE from "three";
     import { OrbitControls } from "three/addons/controls/OrbitControls.js";
     import { STLExporter } from "three/addons/exporters/STLExporter.js";
+    import { STLLoader } from "three/addons/loaders/STLLoader.js";
 
     // ---------- DOM ----------
     const dropzone = document.getElementById("dropzone");
     const fileInput = document.getElementById("fileInput");
+    const btnPickStlCsv = document.getElementById("btnPickStlCsv");
     const fileNameEl = document.getElementById("fileName");
+    const btnTestTone = document.getElementById("btnTestTone");
+    const doubleSidedEl = document.getElementById("doubleSided");
+    const sideBControlsEl = document.getElementById("sideBControls");
+    const btnPickSideBAudio = document.getElementById("btnPickSideBAudio");
+    const btnSideBTone = document.getElementById("btnSideBTone");
+    const sideBFileInput = document.getElementById("sideBFileInput");
+    const sideBFileNameEl = document.getElementById("sideBFileName");
+
     const waveWrap = document.getElementById("waveWrap");
     const waveLegend = document.getElementById("waveLegend");
     const waveCanvas = document.getElementById("waveCanvas");
     const circularGrooveEl = document.getElementById("circularGroove");
+    const playFullRecordEl = document.getElementById("playFullRecord");
+    const loopForeverEl = document.getElementById("loopForever");
+    const btnFlipRecord = document.getElementById("btnFlipRecord");
+    const btnFlipTransport = document.getElementById("btnFlipTransport");
+    const sideBadgeEl = document.getElementById("sideBadge");
     const groovePathNoteEl = document.getElementById("groovePathNote");
     const channelModeEl = document.getElementById("channelMode");
-    const modeNoteEl = document.getElementById("modeNote");
+    const deltaModeEl = document.getElementById("deltaMode");
     const btnGenerate = document.getElementById("btnGenerate");
     const btnExportStl = document.getElementById("btnExportStl");
     const btnExportCsv = document.getElementById("btnExportCsv");
+    const btnPlay = document.getElementById("btnPlay");
+    const btnStop = document.getElementById("btnStop");
+    const scrubber = document.getElementById("scrubber");
+    const timeReadout = document.getElementById("timeReadout");
     const statusEl = document.getElementById("status");
+    const kinStatusEl = document.getElementById("kinStatus");
     const ampSlider = document.getElementById("amplitude");
     const ampOut = document.getElementById("ampOut");
+    const excSlider = document.getElementById("stylusExcursion");
+    const excOut = document.getElementById("excOut");
+
+    const telXYZ = document.getElementById("telXYZ");
+    const telA = document.getElementById("telA");
+    const telB = document.getElementById("telB");
+    const telC = document.getElementById("telC");
+    const telSig = document.getElementById("telSig");
+
+    const stlLoader = new STLLoader();
 
     ampSlider.addEventListener("input", () => {
       ampOut.textContent = parseFloat(ampSlider.value).toFixed(2);
     });
+    excSlider.addEventListener("input", () => {
+      excOut.textContent = parseFloat(excSlider.value).toFixed(2) + "×";
+    });
+
+    doubleSidedEl.addEventListener("change", () => {
+      sideBControlsEl.style.display = doubleSidedEl.checked ? "block" : "none";
+    });
 
     function syncGrooveNote() {
       groovePathNoteEl.textContent = circularGrooveEl.checked
-        ? "Circular mode maps the entire selected clip around one closed circle at Groove / outer radius."
-        : "Spiral mode steps inward by Groove pitch each revolution.";
+        ? "Circular groove: full clip maps around one closed 360° circle at Groove radius."
+        : "Spiral groove: steps inward by Groove pitch per revolution.";
     }
     circularGrooveEl.addEventListener("change", syncGrooveNote);
     syncGrooveNote();
 
-    channelModeEl.addEventListener("change", () => {
-      const isStereo = channelModeEl.value === "stereo";
-      modeNoteEl.textContent = isStereo
-        ? "Stereo encodes Left into outer groove wall modulation and Right into inner groove wall modulation."
-        : "Mono averages L+R into vertical groove depth modulation.";
-      waveLegend.style.display = isStereo ? "flex" : "none";
-      if (leftSamples && rightSamples) {
-        drawWaveform(leftSamples, rightSamples, isStereo);
-      }
-    });
+    // ---------- Side A & Side B Audio State ----------
+    function createTrackState() {
+      return {
+        buffer: null,
+        mono: null,
+        left: null,
+        right: null,
+        monoPeak: 1,
+        leftPeak: 1,
+        rightPeak: 1,
+        samples: [],
+        duration: 1.33,
+      };
+    }
 
-    // ---------- Three.js scene ----------
+    const sideA = createTrackState();
+    const sideB = createTrackState();
+    let hasCustomSideB = false;
+
+    let audioCtx = null;
+    let sourceNode = null;
+    let isPlaying = false;
+    let playProgress = 0;
+    let lastFrameTime = performance.now();
+    let recordFlipped = false;
+    let currentThickness = 2.4;
+    let lastCsvRows = null;
+
+    // ---------- 3D Scene State ----------
+    let recordGroup = new THREE.Group();
+    let recordMesh = null;
+    let deltaGroup = new THREE.Group();
+    let carriages = [];
+    let rodMeshes = [];
+    let effectorMesh = null;
+    let stylusTip = null;
+    let grooveLineA = null;
+    let grooveLineB = null;
+
     const container = document.getElementById("canvas-container");
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0a0c10);
 
-    const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 2000);
-    camera.position.set(80, 90, 110);
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.5, 3000);
+    camera.position.set(145, 130, 165);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -434,32 +654,28 @@
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.target.set(0, 0, 0);
+    controls.target.set(0, 28, 0);
 
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x223344, 0.9);
-    scene.add(hemi);
-    const dir = new THREE.DirectionalLight(0xffffff, 0.85);
-    dir.position.set(40, 80, 50);
-    scene.add(dir);
-    const fill = new THREE.DirectionalLight(0x8899aa, 0.35);
-    fill.position.set(-30, 20, -40);
-    scene.add(fill);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x223044, 0.95));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+    dirLight.position.set(80, 150, 90);
+    scene.add(dirLight);
+    const fillLight = new THREE.DirectionalLight(0x88aacc, 0.35);
+    fillLight.position.set(-90, 50, -80);
+    scene.add(fillLight);
 
-    const grid = new THREE.GridHelper(200, 20, 0x2a2f3a, 0x1a1d24);
-    grid.position.y = -0.01;
+    const grid = new THREE.GridHelper(260, 26, 0x2a2f3a, 0x161920);
     scene.add(grid);
 
-    let recordMesh = null;
-    let audioBuffer = null;
-    let monoSamples = null;
-    let leftSamples = null;
-    let rightSamples = null;
-    let lastGeneratedMeta = null;
-    let lastCsvRows = null;
+    const zUpRoot = new THREE.Group();
+    zUpRoot.rotation.x = -Math.PI / 2;
+    scene.add(zUpRoot);
+    zUpRoot.add(recordGroup);
+    zUpRoot.add(deltaGroup);
 
     function resize() {
       const w = container.clientWidth;
-      const h = container.clientHeight || 480;
+      const h = container.clientHeight || 460;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -467,15 +683,87 @@
     window.addEventListener("resize", resize);
     resize();
 
-    function animate() {
-      requestAnimationFrame(animate);
-      controls.update();
-      renderer.render(scene, camera);
+    function setStatus(msg, kind = "") {
+      statusEl.textContent = msg;
+      statusEl.className = "status " + kind;
     }
-    animate();
 
-    // ---------- Audio loading ----------
+    function ensureAudioCtx() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    function getActiveTrack() {
+      if (recordFlipped && doubleSidedEl.checked && hasCustomSideB && sideB.buffer) {
+        return sideB;
+      }
+      return sideA;
+    }
+
+    function getActiveGrooveSamples() {
+      if (recordFlipped && doubleSidedEl.checked && sideB.samples.length) {
+        return sideB.samples;
+      }
+      return sideA.samples;
+    }
+
+    function getTargetDuration(track, p) {
+      const bufDur = track && track.buffer ? track.buffer.duration : p.maxDuration;
+      if (playFullRecordEl.checked) {
+        return Math.max(0.05, bufDur);
+      }
+      return Math.max(0.05, Math.min(p.maxDuration, bufDur));
+    }
+
+    // ---------- Flip Record Over ----------
+    function applyRecordFlipTransform() {
+      recordGroup.rotation.x = recordFlipped ? Math.PI : 0;
+      recordGroup.position.z = recordFlipped ? currentThickness : 0;
+      sideBadgeEl.textContent = recordFlipped ? "Side B (Flipped)" : "Side A (Top)";
+      sideBadgeEl.style.color = recordFlipped ? "var(--stereo-l)" : "var(--accent)";
+    }
+
+    function toggleFlipRecord() {
+      recordFlipped = !recordFlipped;
+      applyRecordFlipTransform();
+      const p = getParams();
+      const activeTrack = getActiveTrack();
+      if (activeTrack && activeTrack.buffer) {
+        drawWaveform(activeTrack.left, activeTrack.right, channelModeEl.value === "stereo");
+      }
+      if (getActiveGrooveSamples().length) {
+        updateKinematicsAtProgress(playProgress, p);
+        if (isPlaying) {
+          startPlayback(playProgress);
+        }
+      }
+      setStatus(
+        recordFlipped
+          ? `Flipped to Side B (${doubleSidedEl.checked && hasCustomSideB ? "Side B track" : "mirrored/reverse side"}).`
+          : "Flipped to Side A.",
+        "ok"
+      );
+    }
+
+    btnFlipRecord.addEventListener("click", toggleFlipRecord);
+    btnFlipTransport.addEventListener("click", toggleFlipRecord);
+
+    // ---------- File Picking ----------
     dropzone.addEventListener("click", () => fileInput.click());
+    btnPickStlCsv.addEventListener("click", () => {
+      fileInput.accept = ".stl,.csv,text/csv";
+      fileInput.click();
+      setTimeout(() => {
+        fileInput.accept = "audio/*,.wav,.mp3,.ogg,.flac,.m4a,.stl,.csv,text/csv";
+      }, 500);
+    });
+    btnPickSideBAudio.addEventListener("click", () => sideBFileInput.click());
+
     dropzone.addEventListener("dragover", (e) => {
       e.preventDefault();
       dropzone.classList.add("dragover");
@@ -484,53 +772,378 @@
     dropzone.addEventListener("drop", (e) => {
       e.preventDefault();
       dropzone.classList.remove("dragover");
-      if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+      if (e.dataTransfer.files.length) handleSideAFile(e.dataTransfer.files[0]);
     });
     fileInput.addEventListener("change", () => {
-      if (fileInput.files.length) handleFile(fileInput.files[0]);
+      if (fileInput.files.length) handleSideAFile(fileInput.files[0]);
+      fileInput.value = "";
     });
 
-    async function handleFile(file) {
-      setStatus("Decoding audio…", "working");
-      fileNameEl.textContent = file.name;
-      dropzone.classList.add("has-file");
+    sideBFileInput.addEventListener("change", async () => {
+      if (!sideBFileInput.files.length) return;
+      const f = sideBFileInput.files[0];
+      sideBFileInput.value = "";
       try {
-        const arrayBuffer = await file.arrayBuffer();
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        audioBuffer = await ctx.decodeAudioData(arrayBuffer);
-
-        const ch0 = audioBuffer.getChannelData(0);
-        leftSamples = new Float32Array(ch0);
-        if (audioBuffer.numberOfChannels > 1) {
-          const ch1 = audioBuffer.getChannelData(1);
-          rightSamples = new Float32Array(ch1);
-          monoSamples = new Float32Array(ch0.length);
-          for (let i = 0; i < ch0.length; i++) {
-            monoSamples[i] = 0.5 * (ch0[i] + ch1[i]);
-          }
-        } else {
-          rightSamples = new Float32Array(ch0);
-          monoSamples = new Float32Array(ch0);
-        }
-
-        const isStereo = channelModeEl.value === "stereo";
-        waveLegend.style.display = isStereo ? "flex" : "none";
-        drawWaveform(leftSamples, rightSamples, isStereo);
-        waveWrap.style.display = "block";
-        btnGenerate.disabled = false;
-        const chLabel = audioBuffer.numberOfChannels > 1 ? "Stereo" : "Mono source";
-        setStatus(
-          `Loaded ${file.name} · ${audioBuffer.duration.toFixed(2)} s · ${audioBuffer.sampleRate} Hz · ${chLabel}`,
-          "ok"
-        );
+        setStatus("Decoding Side B audio…", "working");
+        const arr = await f.arrayBuffer();
+        const decoded = await ensureAudioCtx().decodeAudioData(arr);
+        populateTrackFromBuffer(sideB, decoded);
+        hasCustomSideB = true;
+        sideBFileNameEl.textContent = `Side B: ${f.name} (${decoded.duration.toFixed(2)} s)`;
+        setStatus(`Loaded Side B audio: ${f.name}. Click Generate Double-Sided Record.`, "ok");
       } catch (err) {
         console.error(err);
-        setStatus("Could not decode this audio file.", "err");
-        btnGenerate.disabled = true;
+        setStatus("Could not decode Side B audio.", "err");
+      }
+    });
+
+    async function handleSideAFile(file) {
+      stopPlayback();
+      const lower = file.name.toLowerCase();
+      fileNameEl.textContent = file.name;
+      dropzone.classList.add("has-file");
+
+      if (lower.endsWith(".stl")) {
+        await handleStlFile(file);
+      } else if (lower.endsWith(".csv")) {
+        await handleCsvFile(file);
+      } else {
+        await handleAudioFile(file);
       }
     }
 
+    async function handleAudioFile(file) {
+      setStatus("Decoding Side A audio…", "working");
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        const decoded = await ensureAudioCtx().decodeAudioData(arrayBuffer);
+        populateTrackFromBuffer(sideA, decoded);
+        if (!hasCustomSideB) {
+          populateTrackFromBuffer(sideB, decoded);
+        }
+        const isStereo = channelModeEl.value === "stereo";
+        waveLegend.style.display = isStereo ? "flex" : "none";
+        drawWaveform(sideA.left, sideA.right, isStereo);
+        waveWrap.style.display = "block";
+        btnGenerate.disabled = false;
+        setStatus(`Loaded ${file.name} (${decoded.duration.toFixed(2)} s). Ready to generate.`, "ok");
+      } catch (err) {
+        console.error(err);
+        setStatus("Could not decode audio file.", "err");
+      }
+    }
+
+    function buildSweepBuffer(freqStart, freqEnd, durSec) {
+      const sr = 22050;
+      const len = Math.floor(sr * durSec);
+      const buf = ensureAudioCtx().createBuffer(2, len, sr);
+      const l = buf.getChannelData(0);
+      const r = buf.getChannelData(1);
+      for (let i = 0; i < len; i++) {
+        const u = i / len;
+        const t = i / sr;
+        const env = Math.sin(Math.PI * u);
+        const fL = freqStart + (freqEnd - freqStart) * u;
+        const fR = freqStart * 1.25 + (freqEnd - freqStart) * 0.85 * u;
+        l[i] = env * 0.45 * Math.sin(2 * Math.PI * fL * t);
+        r[i] = env * 0.45 * Math.sin(2 * Math.PI * fR * t);
+      }
+      return buf;
+    }
+
+    btnTestTone.addEventListener("click", () => {
+      const buf = buildSweepBuffer(220, 440, 2.0);
+      populateTrackFromBuffer(sideA, buf);
+      if (!hasCustomSideB) populateTrackFromBuffer(sideB, buf);
+      fileNameEl.textContent = "side-a-sweep-2.00s.wav";
+      dropzone.classList.add("has-file");
+      drawWaveform(sideA.left, sideA.right, channelModeEl.value === "stereo");
+      waveWrap.style.display = "block";
+      btnGenerate.disabled = false;
+      setStatus("Loaded Side A test sweep. Click Generate Double-Sided Record.", "ok");
+    });
+
+    btnSideBTone.addEventListener("click", () => {
+      const buf = buildSweepBuffer(520, 260, 2.0);
+      populateTrackFromBuffer(sideB, buf);
+      hasCustomSideB = true;
+      sideBFileNameEl.textContent = "Side B: side-b-descent-2.00s.wav";
+      setStatus("Loaded distinct Side B test tone. Click Generate Double-Sided Record.", "ok");
+    });
+
+    function populateTrackFromBuffer(track, decoded) {
+      track.buffer = decoded;
+      const ch0 = decoded.getChannelData(0);
+      track.left = new Float32Array(ch0);
+      if (decoded.numberOfChannels > 1) {
+        const ch1 = decoded.getChannelData(1);
+        track.right = new Float32Array(ch1);
+        track.mono = new Float32Array(ch0.length);
+        for (let i = 0; i < ch0.length; i++) {
+          track.mono[i] = 0.5 * (ch0[i] + ch1[i]);
+        }
+      } else {
+        track.right = new Float32Array(ch0);
+        track.mono = new Float32Array(ch0);
+      }
+      track.monoPeak = computePeak(track.mono);
+      track.leftPeak = computePeak(track.left);
+      track.rightPeak = computePeak(track.right);
+    }
+
+    async function handleStlFile(file) {
+      setStatus("Loading STL mesh…", "working");
+      try {
+        const buf = await file.arrayBuffer();
+        const geo = stlLoader.parse(buf);
+        geo.computeVertexNormals();
+        geo.computeBoundingBox();
+
+        const bbox = geo.boundingBox;
+        const center = new THREE.Vector3();
+        bbox.getCenter(center);
+        geo.translate(-center.x, -center.y, -bbox.min.z);
+        geo.computeBoundingBox();
+        currentThickness = Math.max(1.2, geo.boundingBox.max.z - geo.boundingBox.min.z);
+
+        const p = getParams();
+        buildDeltaRig(p);
+        recordGroup.clear();
+        applyRecordFlipTransform();
+
+        const mat = new THREE.MeshStandardMaterial({
+          color: 0x2a303c,
+          metalness: 0.3,
+          roughness: 0.38,
+          side: THREE.DoubleSide,
+        });
+        recordMesh = new THREE.Mesh(geo, mat);
+        recordGroup.add(recordMesh);
+
+        sideA.duration = getTargetDuration(sideA, p);
+        sideB.duration = getTargetDuration(hasCustomSideB ? sideB : sideA, p);
+        sideA.samples = extractGrooveSamplesFromGeometry(geo, p, sideA.duration, false);
+        sideB.samples = extractGrooveSamplesFromGeometry(geo, p, sideB.duration, true);
+
+        addGrooveLines(sideA.samples, sideB.samples, p.circularGroove);
+
+        const synthA = synthesizeBufferFromSamples(sideA.samples, sideA.duration);
+        populateTrackFromBuffer(sideA, synthA);
+        if (!hasCustomSideB) {
+          const synthB = synthesizeBufferFromSamples(sideB.samples, sideB.duration);
+          populateTrackFromBuffer(sideB, synthB);
+        }
+
+        drawWaveform(sideA.left, sideA.right, channelModeEl.value === "stereo");
+        waveWrap.style.display = "block";
+        lastCsvRows = buildCsvFromSamples(sideA.samples);
+        enablePlaybackAndExport();
+        playProgress = 0;
+        scrubber.value = 0;
+        updateKinematicsAtProgress(0, p);
+        setStatus(`Loaded STL (${sideA.samples.length} groove points). Ready to play.`, "ok");
+      } catch (err) {
+        console.error(err);
+        setStatus("Failed to parse STL file: " + err.message, "err");
+      }
+    }
+
+    function extractGrooveSamplesFromGeometry(geo, p, durationSec, bottomFace) {
+      const pos = geo.attributes.position;
+      const buckets = new Map();
+      const count = pos.count;
+      const stepStride = Math.max(1, Math.floor(count / 24000));
+
+      for (let i = 0; i < count; i += stepStride) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        const r = Math.hypot(x, y);
+        if (r < 4) continue;
+        let ang = Math.atan2(y, x);
+        if (ang < 0) ang += Math.PI * 2;
+        const bin = Math.min(p.samplesPerRev - 1, Math.floor((ang / (Math.PI * 2)) * p.samplesPerRev));
+
+        const rErr = Math.abs(r - p.outerR);
+        const zScore = bottomFace ? -z * 0.5 : z * 0.5;
+        const score = rErr * 2 + zScore;
+        const prev = buckets.get(bin);
+        if (!prev || score < prev.score) {
+          buckets.set(bin, { x, y, z, r, angle: ang, score });
+        }
+      }
+
+      const samples = [];
+      for (let b = 0; b < p.samplesPerRev; b++) {
+        const u = b / p.samplesPerRev;
+        const angle = u * Math.PI * 2;
+        const found = buckets.get(b);
+        const r = found ? found.r : p.outerR;
+        const x = found ? found.x : Math.cos(angle) * r;
+        const y = found ? found.y : Math.sin(angle) * r;
+        const z = found ? found.z : (bottomFace ? p.amplitude * 0.5 : currentThickness - p.amplitude * 0.5);
+        const depth = bottomFace ? Math.max(0, z) : Math.max(0, currentThickness - z);
+        const sig = Math.max(-1, Math.min(1, (depth - p.amplitude * 0.5) / Math.max(0.05, p.amplitude * 0.5)));
+        samples.push({
+          x, y, r, angle, depth, z,
+          lMod: 0, rMod: 0,
+          mSig: sig, lSig: sig, rSig: sig * 0.85,
+          audioTime: u * durationSec,
+        });
+      }
+      return samples;
+    }
+
+    async function handleCsvFile(file) {
+      setStatus("Parsing CSV groove path…", "working");
+      try {
+        const text = await file.text();
+        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        if (lines.length < 2) throw new Error("CSV has no data rows.");
+
+        const headers = lines[0].split(",").map(h => h.trim().toLowerCase());
+        const idx = (name) => headers.indexOf(name);
+        const cStep = idx("step"), cAng = idx("angle_deg"), cTime = idx("time_s");
+        const cR = idx("radius_mm"), cX = idx("x_mm"), cY = idx("y_mm");
+        const cZ = idx("z_trough_mm"), cDepth = idx("depth_mm");
+        const cL = idx("left_norm"), cRnorm = idx("right_norm");
+
+        const p = getParams();
+        currentThickness = p.thickness;
+        const samples = [];
+
+        for (let r = 1; r < lines.length; r++) {
+          const cols = lines[r].split(",").map(v => parseFloat(v.trim()));
+          if (cols.length < 3 || cols.some(v => Number.isNaN(v))) continue;
+
+          const u = (r - 1) / Math.max(1, lines.length - 1);
+          const angle = cAng >= 0 ? (cols[cAng] * Math.PI) / 180 : u * Math.PI * 2;
+          const radius = cR >= 0 ? cols[cR] : p.outerR;
+          const x = cX >= 0 ? cols[cX] : Math.cos(angle) * radius;
+          const y = cY >= 0 ? cols[cY] : Math.sin(angle) * radius;
+          const depth = cDepth >= 0 ? cols[cDepth] : p.amplitude * 0.5;
+          const z = cZ >= 0 ? cols[cZ] : Math.max(0, p.thickness - depth);
+          const lSig = cL >= 0 ? Math.max(-1, Math.min(1, cols[cL])) : Math.max(-1, Math.min(1, (depth - p.amplitude * 0.5) / Math.max(0.05, p.amplitude * 0.5)));
+          const rSig = cRnorm >= 0 ? Math.max(-1, Math.min(1, cols[cRnorm])) : lSig;
+          const mSig = 0.5 * (lSig + rSig);
+          const audioTime = cTime >= 0 ? cols[cTime] : u * p.maxDuration;
+
+          samples.push({
+            x, y, r: radius || Math.hypot(x, y), angle, depth, z,
+            lMod: 0, rMod: 0, mSig, lSig, rSig, audioTime,
+          });
+        }
+        if (samples.length < 2) throw new Error("No valid coordinate rows in CSV.");
+
+        const maxT = Math.max(...samples.map(s => s.audioTime));
+        sideA.duration = playFullRecordEl.checked
+          ? Math.max(0.25, maxT || 60 / p.rpm)
+          : Math.max(0.25, Math.min(p.maxDuration, maxT || 60 / p.rpm));
+        sideA.samples = samples;
+        sideB.samples = samples.map(s => ({ ...s, z: Math.max(0, p.thickness - s.z) }));
+        sideB.duration = sideA.duration;
+
+        const firstR = samples[0].r || p.outerR;
+        const discR = Math.max(p.diameter / 2, firstR + 8);
+        recordGroup.clear();
+        applyRecordFlipTransform();
+
+        const discGeo = new THREE.CylinderGeometry(discR, discR, p.thickness, 72, 1, false);
+        discGeo.rotateX(Math.PI / 2);
+        discGeo.translate(0, 0, p.thickness / 2);
+        recordMesh = new THREE.Mesh(
+          discGeo,
+          new THREE.MeshStandardMaterial({ color: 0x222630, metalness: 0.25, roughness: 0.45 })
+        );
+        recordGroup.add(recordMesh);
+        addGrooveLines(sideA.samples, sideB.samples, p.circularGroove);
+        buildDeltaRig(p);
+
+        const synthA = synthesizeBufferFromSamples(sideA.samples, sideA.duration);
+        populateTrackFromBuffer(sideA, synthA);
+        if (!hasCustomSideB) populateTrackFromBuffer(sideB, synthA);
+
+        drawWaveform(sideA.left, sideA.right, channelModeEl.value === "stereo");
+        waveWrap.style.display = "block";
+        lastCsvRows = buildCsvFromSamples(sideA.samples);
+        enablePlaybackAndExport();
+        playProgress = 0;
+        scrubber.value = 0;
+        updateKinematicsAtProgress(0, p);
+        setStatus(`Loaded CSV (${samples.length} points). Ready to play.`, "ok");
+      } catch (err) {
+        console.error(err);
+        setStatus("Failed to load CSV: " + err.message, "err");
+      }
+    }
+
+    function synthesizeBufferFromSamples(samples, durationSec) {
+      const sr = 22050;
+      const totalFrames = Math.max(2205, Math.floor(durationSec * sr));
+      const buf = ensureAudioCtx().createBuffer(2, totalFrames, sr);
+      const outL = buf.getChannelData(0);
+      const outR = buf.getChannelData(1);
+
+      let phase = 0;
+      for (let i = 0; i < totalFrames; i++) {
+        const u = i / totalFrames;
+        const sIdx = Math.min(samples.length - 1, Math.floor(u * samples.length));
+        const s = samples[sIdx];
+        const freq = 260 + 280 * Math.abs(s.mSig);
+        phase += (2 * Math.PI * freq) / sr;
+        outL[i] = 0.25 * (s.lSig * 0.65 + Math.sin(phase) * Math.abs(s.lSig));
+        outR[i] = 0.25 * (s.rSig * 0.65 + Math.sin(phase + 0.3) * Math.abs(s.rSig));
+      }
+      return buf;
+    }
+
+    function buildCsvFromSamples(samples) {
+      return samples.map((s, i) => ({
+        step: i,
+        angle_deg: ((s.angle * 180) / Math.PI).toFixed(4),
+        time_s: s.audioTime.toFixed(6),
+        radius_mm: s.r.toFixed(6),
+        x_mm: s.x.toFixed(6),
+        y_mm: s.y.toFixed(6),
+        z_trough_mm: s.z.toFixed(6),
+        depth_mm: s.depth.toFixed(6),
+        left_norm: s.lSig.toFixed(6),
+        right_norm: s.rSig.toFixed(6),
+      }));
+    }
+
+    function addGrooveLines(samplesA, samplesB, isCircular) {
+      if (samplesA && samplesA.length) {
+        const ptsA = samplesA.map(s => new THREE.Vector3(s.x, s.y, s.z + 0.06));
+        if (isCircular && ptsA.length > 1) ptsA.push(ptsA[0].clone());
+        grooveLineA = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(ptsA),
+          new THREE.LineBasicMaterial({ color: 0xe8a838, transparent: true, opacity: 0.65 })
+        );
+        recordGroup.add(grooveLineA);
+      }
+      if (doubleSidedEl.checked && samplesB && samplesB.length) {
+        const ptsB = samplesB.map(s => new THREE.Vector3(s.x, s.y, s.z - 0.06));
+        if (isCircular && ptsB.length > 1) ptsB.push(ptsB[0].clone());
+        grooveLineB = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(ptsB),
+          new THREE.LineBasicMaterial({ color: 0x56b6ff, transparent: true, opacity: 0.55 })
+        );
+        recordGroup.add(grooveLineB);
+      }
+    }
+
+    function computePeak(samples) {
+      let peak = 0;
+      for (let i = 0; i < samples.length; i++) {
+        const a = Math.abs(samples[i]);
+        if (a > peak) peak = a;
+      }
+      return peak < 1e-6 ? 1 : peak;
+    }
+
     function drawChannelLine(ctx, samples, w, h, color) {
+      if (!samples || !samples.length) return;
       ctx.strokeStyle = color;
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -543,10 +1156,8 @@
           if (v < min) min = v;
           if (v > max) max = v;
         }
-        const y1 = (1 - max) * 0.5 * h;
-        const y2 = (1 - min) * 0.5 * h;
-        ctx.moveTo(x, y1);
-        ctx.lineTo(x, y2);
+        ctx.moveTo(x, (1 - max) * 0.5 * h);
+        ctx.lineTo(x, (1 - min) * 0.5 * h);
       }
       ctx.stroke();
     }
@@ -554,31 +1165,38 @@
     function drawWaveform(left, right, isStereo) {
       const canvas = waveCanvas;
       const dpr = window.devicePixelRatio || 1;
-      const w = canvas.clientWidth || 300;
-      const h = canvas.clientHeight || 60;
+      const w = canvas.clientWidth || 320;
+      const h = canvas.clientHeight || 52;
       canvas.width = w * dpr;
       canvas.height = h * dpr;
       const ctx = canvas.getContext("2d");
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = "#12151b";
       ctx.fillRect(0, 0, w, h);
-
       if (isStereo) {
         drawChannelLine(ctx, left, w, h, "#56b6ff");
         drawChannelLine(ctx, right, w, h, "#ff7b72");
       } else {
-        drawChannelLine(ctx, monoSamples, w, h, "#e8a838");
+        const active = getActiveTrack();
+        drawChannelLine(ctx, active && active.mono ? active.mono : left, w, h, "#e8a838");
       }
     }
 
-    // ---------- Record generation ----------
-    function setStatus(msg, kind = "") {
-      statusEl.textContent = msg;
-      statusEl.className = "status " + kind;
+    function sampleAudioAt(bufferArr, peak, timeSec, sampleRate) {
+      if (!bufferArr || !bufferArr.length) return 0;
+      const len = bufferArr.length;
+      const clampedT = Math.max(0, Math.min(timeSec, (len - 1) / sampleRate));
+      const pos = clampedT * sampleRate;
+      const idx0 = Math.min(len - 1, Math.floor(pos));
+      const idx1 = Math.min(len - 1, idx0 + 1);
+      const frac = pos - idx0;
+      return (bufferArr[idx0] * (1 - frac) + bufferArr[idx1] * frac) / peak;
     }
 
+    // ---------- Parameters & Double-Sided Record Generation ----------
     function getParams() {
       return {
+        doubleSided: doubleSidedEl.checked,
         circularGroove: circularGrooveEl.checked,
         diameter: parseFloat(document.getElementById("diameter").value),
         hole: parseFloat(document.getElementById("hole").value),
@@ -586,117 +1204,69 @@
         innerR: parseFloat(document.getElementById("innerR").value),
         thickness: parseFloat(document.getElementById("thickness").value),
         pitch: parseFloat(document.getElementById("pitch").value),
+        towerR: parseFloat(document.getElementById("towerR").value),
+        effectorR: parseFloat(document.getElementById("effectorR").value),
+        rodLen: parseFloat(document.getElementById("rodLen").value),
+        towerH: parseFloat(document.getElementById("towerH").value),
+        deltaMode: deltaModeEl.value,
+        stylusExcursion: parseFloat(excSlider.value),
         channelMode: channelModeEl.value,
         rpm: parseFloat(document.getElementById("rpm").value),
-        amplitude: parseFloat(document.getElementById("amplitude").value),
+        amplitude: parseFloat(ampSlider.value),
         samplesPerRev: parseInt(document.getElementById("samplesPerRev").value, 10),
         maxDuration: parseFloat(document.getElementById("maxDuration").value),
       };
     }
 
     btnGenerate.addEventListener("click", () => {
-      if (!monoSamples) return;
+      if (!sideA.mono) return;
+      stopPlayback();
       try {
-        setStatus("Building circular/spiral geometry…", "working");
-        btnGenerate.disabled = true;
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            try {
-              generateRecord();
-              setStatus(
-                `Ready (${lastGeneratedMeta.mode}, ${lastGeneratedMeta.shape}). Download STL or CSV.`,
-                "ok"
-              );
-              btnExportStl.disabled = false;
-              btnExportCsv.disabled = false;
-            } catch (e) {
-              console.error(e);
-              setStatus("Generation failed: " + e.message, "err");
-            } finally {
-              btnGenerate.disabled = false;
-            }
-          });
-        });
-      } catch (e) {
-        setStatus(e.message, "err");
-        btnGenerate.disabled = false;
+        const p = getParams();
+        buildDoubleSidedRecordAndDelta(p);
+        enablePlaybackAndExport();
+        playProgress = 0;
+        scrubber.value = 0;
+        updateKinematicsAtProgress(0, p);
+        setStatus(
+          `${p.doubleSided ? "Double-sided" : "Single-sided"} record armed (${getActiveTrack().duration.toFixed(2)} s).`,
+          "ok"
+        );
+      } catch (err) {
+        console.error(err);
+        setStatus(err.message, "err");
       }
     });
 
-    function computePeak(samples) {
-      let peak = 0;
-      for (let i = 0; i < samples.length; i++) {
-        const a = Math.abs(samples[i]);
-        if (a > peak) peak = a;
-      }
-      return peak < 1e-6 ? 1 : peak;
-    }
-
-    function sampleAudioAt(bufferArr, peak, timeSec, sampleRate) {
-      const len = bufferArr.length;
-      if (len === 0) return 0;
-      const clampedT = Math.max(0, Math.min(timeSec, (len - 1) / sampleRate));
-      const pos = clampedT * sampleRate;
-      const idx0 = Math.min(len - 1, Math.floor(pos));
-      const idx1 = Math.min(len - 1, idx0 + 1);
-      const frac = pos - idx0;
-      const val = bufferArr[idx0] * (1 - frac) + bufferArr[idx1] * frac;
-      return val / peak;
-    }
-
-    function generateRecord() {
-      const p = getParams();
-      if (p.diameter <= p.hole) throw new Error("Disc diameter must be larger than center hole.");
-      if (p.outerR * 2 >= p.diameter) throw new Error("Groove radius exceeds disc radius.");
-      if (p.outerR <= p.hole / 2) throw new Error("Groove radius must be larger than center hole radius.");
-      if (!p.circularGroove && p.outerR <= p.innerR) {
-        throw new Error("Outer radius must be larger than inner radius in spiral mode.");
-      }
-
-      const discR = p.diameter / 2;
-      const holeR = p.hole / 2;
+    function computeSideSamples(track, p, isBottomFace) {
       const topZ = p.thickness;
-      const bottomZ = 0;
-
       const secondsPerTurn = 60 / p.rpm;
-      const maxAudioSec = Math.min(p.maxDuration, audioBuffer.duration);
-      if (maxAudioSec <= 0) throw new Error("Selected clip duration must be greater than 0.");
+      const dur = getTargetDuration(track, p);
+      track.duration = dur;
 
       const turns = p.circularGroove
         ? 1
-        : Math.min((p.outerR - p.innerR) / p.pitch, maxAudioSec / secondsPerTurn);
-      if (turns < 1) throw new Error("Not enough radial space or duration for even one turn.");
+        : Math.max(1, Math.min((p.outerR - p.innerR) / p.pitch, dur / secondsPerTurn));
 
       const totalSamples = p.circularGroove
         ? Math.max(120, p.samplesPerRev)
-        : Math.floor(turns * p.samplesPerRev);
-      const audioSampleRate = audioBuffer.sampleRate;
+        : Math.max(120, Math.floor(turns * p.samplesPerRev));
+
       const isStereo = p.channelMode === "stereo";
-
-      const monoPeak = computePeak(monoSamples);
-      const leftPeak = computePeak(leftSamples);
-      const rightPeak = computePeak(rightSamples);
-
-      const samples = [];
-      const csvRows = [];
       const maxModShift = Math.min(p.pitch * 0.14, p.amplitude * 0.45);
+      const samples = [];
+      const sr = track.buffer ? track.buffer.sampleRate : 22050;
 
       for (let i = 0; i < totalSamples; i++) {
-        // In circular mode, u goes 0 -> 1 over the single closed circle so the entire audio clip fits once
         const u = i / totalSamples;
         const tSpiral = i / Math.max(1, totalSamples - 1);
         const angle = u * turns * Math.PI * 2;
-        const radius = p.circularGroove
-          ? p.outerR
-          : p.outerR - tSpiral * turns * p.pitch;
+        const radius = p.circularGroove ? p.outerR : p.outerR - tSpiral * turns * p.pitch;
+        const audioTime = u * dur;
 
-        const audioTime = p.circularGroove
-          ? u * maxAudioSec
-          : tSpiral * turns * secondsPerTurn;
-
-        const mSig = sampleAudioAt(monoSamples, monoPeak, audioTime, audioSampleRate);
-        const lSig = sampleAudioAt(leftSamples, leftPeak, audioTime, audioSampleRate);
-        const rSig = sampleAudioAt(rightSamples, rightPeak, audioTime, audioSampleRate);
+        const mSig = sampleAudioAt(track.mono, track.monoPeak, audioTime, sr);
+        const lSig = sampleAudioAt(track.left, track.leftPeak, audioTime, sr);
+        const rSig = sampleAudioAt(track.right, track.rightPeak, audioTime, sr);
 
         const depth = isStereo
           ? p.amplitude * (0.4 + 0.6 * (0.5 + 0.25 * (lSig + rSig)))
@@ -704,209 +1274,231 @@
 
         const lMod = isStereo ? lSig * maxModShift : 0;
         const rMod = isStereo ? rSig * maxModShift : 0;
-        const zVal = topZ - depth;
+        const zVal = isBottomFace ? depth : topZ - depth;
         const xVal = Math.cos(angle) * radius;
         const yVal = Math.sin(angle) * radius;
 
         samples.push({
-          x: xVal,
-          y: yVal,
-          r: radius,
-          angle,
-          depth,
-          z: zVal,
-          lMod,
-          rMod,
-        });
-
-        csvRows.push({
-          step: i,
-          angle_rad: angle.toFixed(6),
-          angle_deg: ((angle * 180) / Math.PI).toFixed(4),
-          time_s: audioTime.toFixed(6),
-          radius_mm: radius.toFixed(6),
-          x_mm: xVal.toFixed(6),
-          y_mm: yVal.toFixed(6),
-          z_trough_mm: zVal.toFixed(6),
-          depth_mm: depth.toFixed(6),
-          left_norm: lSig.toFixed(6),
-          right_norm: rSig.toFixed(6),
+          x: xVal, y: yVal, r: radius, angle, depth, z: zVal,
+          lMod, rMod, mSig, lSig, rSig, audioTime,
         });
       }
-
-      const geometry = buildDiscWithGroove(
-        discR,
-        holeR,
-        topZ,
-        bottomZ,
-        samples,
-        p,
-        isStereo,
-        p.circularGroove
-      );
-
-      lastGeneratedMeta = {
-        mode: isStereo ? "stereo" : "mono",
-        shape: p.circularGroove ? "circular" : "spiral",
-        durationSec: maxAudioSec,
-      };
-      lastCsvRows = csvRows;
-
-      if (recordMesh) {
-        scene.remove(recordMesh);
-        recordMesh.geometry.dispose();
-        if (recordMesh.material) recordMesh.material.dispose();
-      }
-
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0x222222,
-        metalness: 0.2,
-        roughness: 0.45,
-        side: THREE.DoubleSide,
-        flatShading: false,
-      });
-      recordMesh = new THREE.Mesh(geometry, mat);
-      recordMesh.rotation.x = -Math.PI / 2;
-      scene.add(recordMesh);
-
-      const box = new THREE.Box3().setFromObject(recordMesh);
-      const size = box.getSize(new THREE.Vector3());
-      const center = box.getCenter(new THREE.Vector3());
-      controls.target.copy(center);
-      const maxDim = Math.max(size.x, size.y, size.z);
-      camera.position.set(center.x + maxDim * 0.9, center.y + maxDim * 0.7, center.z + maxDim * 0.9);
-      controls.update();
+      return samples;
     }
 
-    function buildDiscWithGroove(discR, holeR, topZ, bottomZ, samples, p, isStereo, isCircular) {
-      const positions = [];
-      const indices = [];
-
-      function addVert(x, y, z) {
-        positions.push(x, y, z);
-        return positions.length / 3 - 1;
+    function buildDoubleSidedRecordAndDelta(p) {
+      if (p.diameter <= p.hole) throw new Error("Disc diameter must be larger than center hole.");
+      if (p.outerR * 2 >= p.diameter) throw new Error("Groove radius exceeds disc radius.");
+      if (p.doubleSided && p.amplitude * 2 >= p.thickness) {
+        throw new Error("Increase disc thickness or reduce groove amplitude for double-sided grooves.");
+      }
+      if (!p.circularGroove && p.outerR <= p.innerR) {
+        throw new Error("Outer radius must be larger than inner radius in spiral mode.");
       }
 
+      currentThickness = p.thickness;
+      const discR = p.diameter / 2;
+      const holeR = p.hole / 2;
+      const isStereo = p.channelMode === "stereo";
+
+      sideA.samples = computeSideSamples(sideA, p, false);
+      const trackBSource = (p.doubleSided && hasCustomSideB && sideB.buffer) ? sideB : sideA;
+      sideB.samples = p.doubleSided ? computeSideSamples(trackBSource, p, true) : [];
+      if (!hasCustomSideB && p.doubleSided) {
+        sideB.buffer = sideA.buffer;
+        sideB.mono = sideA.mono;
+        sideB.left = sideA.left;
+        sideB.right = sideA.right;
+        sideB.monoPeak = sideA.monoPeak;
+        sideB.leftPeak = sideA.leftPeak;
+        sideB.rightPeak = sideA.rightPeak;
+        sideB.duration = sideA.duration;
+      }
+
+      lastCsvRows = buildCsvFromSamples(sideA.samples);
+
+      recordGroup.clear();
+      applyRecordFlipTransform();
+      const geo = buildDoubleSidedMeshGeometry(
+        discR, holeR, p.thickness, sideA.samples, sideB.samples, p, isStereo, p.circularGroove
+      );
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x23262e,
+        metalness: 0.25,
+        roughness: 0.42,
+        side: THREE.DoubleSide,
+      });
+      recordMesh = new THREE.Mesh(geo, mat);
+      recordGroup.add(recordMesh);
+      addGrooveLines(sideA.samples, sideB.samples, p.circularGroove);
+      buildDeltaRig(p);
+    }
+
+    function buildGrooveFaceRings(samples, zBase, isBottom, p, isStereo, addVert) {
       const n = samples.length;
       const halfW = Math.min(Math.max(p.pitch * 0.38, 0.25), 0.55);
-
       const outerLip = new Array(n);
       const innerLip = new Array(n);
-      const bottom = new Array(n);
+      const trough = new Array(n);
 
       for (let i = 0; i < n; i++) {
         const s = samples[i];
         const rx = s.x / (s.r || 1e-6);
         const ry = s.y / (s.r || 1e-6);
-
         const outerOffset = isStereo ? Math.max(0.08, halfW + s.lMod) : halfW;
         const innerOffset = isStereo ? Math.max(0.08, halfW - s.rMod) : halfW;
         const troughShift = isStereo ? 0.5 * (s.lMod - s.rMod) : 0;
 
-        outerLip[i] = addVert(s.x + rx * outerOffset, s.y + ry * outerOffset, topZ);
-        innerLip[i] = addVert(s.x - rx * innerOffset, s.y - ry * innerOffset, topZ);
-        bottom[i] = addVert(s.x + rx * troughShift, s.y + ry * troughShift, s.z);
+        outerLip[i] = addVert(s.x + rx * outerOffset, s.y + ry * outerOffset, zBase);
+        innerLip[i] = addVert(s.x - rx * innerOffset, s.y - ry * innerOffset, zBase);
+        trough[i] = addVert(s.x + rx * troughShift, s.y + ry * troughShift, s.z);
       }
+      return { outerLip, innerLip, trough };
+    }
 
-      const segLimit = isCircular ? n : n - 1;
+    function connectGrooveChannel(ringA, ringB, indices, n, segLimit, flipWinding) {
       for (let i = 0; i < segLimit; i++) {
         const next = (i + 1) % n;
-        indices.push(outerLip[i], bottom[i], bottom[next]);
-        indices.push(outerLip[i], bottom[next], outerLip[next]);
-        indices.push(innerLip[i], innerLip[next], bottom[next]);
-        indices.push(innerLip[i], bottom[next], bottom[i]);
+        if (!flipWinding) {
+          indices.push(ringA[i], ringB[i], ringB[next]);
+          indices.push(ringA[i], ringB[next], ringA[next]);
+        } else {
+          indices.push(ringA[i], ringB[next], ringB[i]);
+          indices.push(ringA[i], ringA[next], ringB[next]);
+        }
       }
+    }
+
+    function buildDoubleSidedMeshGeometry(discR, holeR, thickness, samplesTop, samplesBot, p, isStereo, isCircular) {
+      const positions = [];
+      const indices = [];
+      const addVert = (x, y, z) => {
+        positions.push(x, y, z);
+        return positions.length / 3 - 1;
+      };
+
+      const n = samplesTop.length;
+      const segLimit = isCircular ? n : n - 1;
+      const topRings = buildGrooveFaceRings(samplesTop, thickness, false, p, isStereo, addVert);
+
+      // Top V-groove walls
+      connectGrooveChannel(topRings.outerLip, topRings.trough, indices, n, segLimit, false);
+      connectGrooveChannel(topRings.innerLip, topRings.outerLip, indices, n, segLimit, true);
+      connectGrooveChannel(topRings.innerLip, topRings.trough, indices, n, segLimit, true);
 
       const rimSegs = Math.min(p.samplesPerRev, 180);
-      const rimOuter = [];
+      const rimTop = [];
+      const rimBot = [];
       for (let i = 0; i < rimSegs; i++) {
         const a = (i / rimSegs) * Math.PI * 2;
-        rimOuter.push(addVert(Math.cos(a) * discR, Math.sin(a) * discR, topZ));
+        rimTop.push(addVert(Math.cos(a) * discR, Math.sin(a) * discR, thickness));
+        rimBot.push(addVert(Math.cos(a) * discR, Math.sin(a) * discR, 0));
       }
 
-      const labelSegs = 64;
+      const holeSegs = 64;
       const holeTop = [];
-      for (let i = 0; i < labelSegs; i++) {
-        const a = (i / labelSegs) * Math.PI * 2;
-        holeTop.push(addVert(Math.cos(a) * holeR, Math.sin(a) * holeR, topZ));
+      const holeBot = [];
+      for (let i = 0; i < holeSegs; i++) {
+        const a = (i / holeSegs) * Math.PI * 2;
+        holeTop.push(addVert(Math.cos(a) * holeR, Math.sin(a) * holeR, thickness));
+        holeBot.push(addVert(Math.cos(a) * holeR, Math.sin(a) * holeR, 0));
       }
 
       if (isCircular) {
-        // Connect outer rim -> outerLip around closed circle
         for (let i = 0; i < n; i++) {
           const next = (i + 1) % n;
           const ri0 = Math.floor((i / n) * rimSegs) % rimSegs;
           const ri1 = Math.floor((next / n) * rimSegs) % rimSegs;
-          indices.push(rimOuter[ri0], outerLip[i], outerLip[next]);
-          indices.push(rimOuter[ri0], outerLip[next], rimOuter[ri1]);
-        }
-        // Connect innerLip -> center hole top around closed circle
-        for (let i = 0; i < n; i++) {
-          const next = (i + 1) % n;
-          const hi0 = Math.floor((i / n) * labelSegs) % labelSegs;
-          const hi1 = Math.floor((next / n) * labelSegs) % labelSegs;
-          indices.push(innerLip[i], holeTop[hi0], holeTop[hi1]);
-          indices.push(innerLip[i], holeTop[hi1], innerLip[next]);
+          indices.push(rimTop[ri0], topRings.outerLip[i], topRings.outerLip[next]);
+          indices.push(rimTop[ri0], topRings.outerLip[next], rimTop[ri1]);
+
+          const hi0 = Math.floor((i / n) * holeSegs) % holeSegs;
+          const hi1 = Math.floor((next / n) * holeSegs) % holeSegs;
+          indices.push(topRings.innerLip[i], holeTop[hi0], holeTop[hi1]);
+          indices.push(topRings.innerLip[i], holeTop[hi1], topRings.innerLip[next]);
         }
       } else {
         const spr = p.samplesPerRev;
         for (let i = 0; i < n - spr - 1; i++) {
-          const a = innerLip[i];
-          const b = innerLip[i + 1];
-          const c = outerLip[i + spr + 1];
-          const d = outerLip[i + spr];
-          indices.push(a, b, c);
-          indices.push(a, c, d);
+          indices.push(topRings.innerLip[i], topRings.innerLip[i + 1], topRings.outerLip[i + spr + 1]);
+          indices.push(topRings.innerLip[i], topRings.outerLip[i + spr + 1], topRings.outerLip[i + spr]);
         }
         for (let i = 0; i < Math.min(spr, n - 1); i++) {
-          const t0 = i / spr;
-          const t1 = (i + 1) / spr;
-          const ri0 = Math.floor(t0 * rimSegs) % rimSegs;
-          const ri1 = Math.floor(t1 * rimSegs) % rimSegs;
-          indices.push(rimOuter[ri0], outerLip[i], outerLip[i + 1]);
-          indices.push(rimOuter[ri0], outerLip[i + 1], rimOuter[ri1]);
+          const ri0 = Math.floor((i / spr) * rimSegs) % rimSegs;
+          const ri1 = Math.floor(((i + 1) / spr) * rimSegs) % rimSegs;
+          indices.push(rimTop[ri0], topRings.outerLip[i], topRings.outerLip[i + 1]);
+          indices.push(rimTop[ri0], topRings.outerLip[i + 1], rimTop[ri1]);
         }
         const lastStart = Math.max(0, n - spr);
         for (let i = lastStart; i < n - 1; i++) {
           const t = (i - lastStart) / Math.max(1, n - 1 - lastStart);
-          const hi0 = Math.floor(t * labelSegs) % labelSegs;
-          const hi1 = Math.floor(((i + 1 - lastStart) / Math.max(1, n - 1 - lastStart)) * labelSegs) % labelSegs;
-          indices.push(innerLip[i], holeTop[hi0], holeTop[hi1]);
-          indices.push(innerLip[i], holeTop[hi1], innerLip[i + 1]);
+          const hi0 = Math.floor(t * holeSegs) % holeSegs;
+          const hi1 = Math.floor(((i + 1 - lastStart) / Math.max(1, n - 1 - lastStart)) * holeSegs) % holeSegs;
+          indices.push(topRings.innerLip[i], holeTop[hi0], holeTop[hi1]);
+          indices.push(topRings.innerLip[i], holeTop[hi1], topRings.innerLip[i + 1]);
         }
       }
 
-      const botOuter = [];
-      const botInner = [];
-      for (let i = 0; i < labelSegs; i++) {
-        const a = (i / labelSegs) * Math.PI * 2;
-        botOuter.push(addVert(Math.cos(a) * discR, Math.sin(a) * discR, bottomZ));
-        botInner.push(addVert(Math.cos(a) * holeR, Math.sin(a) * holeR, bottomZ));
-      }
-      for (let i = 0; i < labelSegs; i++) {
-        const j = (i + 1) % labelSegs;
-        indices.push(botOuter[j], botOuter[i], botInner[i]);
-        indices.push(botOuter[j], botInner[i], botInner[j]);
+      // Bottom face: either double-sided groove or flat disc bottom
+      if (p.doubleSided && samplesBot && samplesBot.length === n) {
+        const botRings = buildGrooveFaceRings(samplesBot, 0, true, p, isStereo, addVert);
+        connectGrooveChannel(botRings.outerLip, botRings.trough, indices, n, segLimit, true);
+        connectGrooveChannel(botRings.innerLip, botRings.trough, indices, n, segLimit, false);
+
+        if (isCircular) {
+          for (let i = 0; i < n; i++) {
+            const next = (i + 1) % n;
+            const ri0 = Math.floor((i / n) * rimSegs) % rimSegs;
+            const ri1 = Math.floor((next / n) * rimSegs) % rimSegs;
+            indices.push(rimBot[ri0], botRings.outerLip[next], botRings.outerLip[i]);
+            indices.push(rimBot[ri0], botRings.outerLip[ri1], botRings.outerLip[next]);
+
+            const hi0 = Math.floor((i / n) * holeSegs) % holeSegs;
+            const hi1 = Math.floor((next / n) * holeSegs) % holeSegs;
+            indices.push(botRings.innerLip[i], holeBot[hi1], holeBot[hi0]);
+            indices.push(botRings.innerLip[i], botRings.innerLip[next], holeBot[hi1]);
+          }
+        } else {
+          const spr = p.samplesPerRev;
+          for (let i = 0; i < n - spr - 1; i++) {
+            indices.push(botRings.innerLip[i], botRings.outerLip[i + spr + 1], botRings.innerLip[i + 1]);
+            indices.push(botRings.innerLip[i], botRings.outerLip[i + spr], botRings.outerLip[i + spr + 1]);
+          }
+          for (let i = 0; i < Math.min(spr, n - 1); i++) {
+            const ri0 = Math.floor((i / spr) * rimSegs) % rimSegs;
+            const ri1 = Math.floor(((i + 1) / spr) * rimSegs) % rimSegs;
+            indices.push(rimBot[ri0], botRings.outerLip[i + 1], botRings.outerLip[i]);
+            indices.push(rimBot[ri0], botRings.outerLip[ri1], botRings.outerLip[i + 1]);
+          }
+          const lastStart = Math.max(0, n - spr);
+          for (let i = lastStart; i < n - 1; i++) {
+            const t = (i - lastStart) / Math.max(1, n - 1 - lastStart);
+            const hi0 = Math.floor(t * holeSegs) % holeSegs;
+            const hi1 = Math.floor(((i + 1 - lastStart) / Math.max(1, n - 1 - lastStart)) * holeSegs) % holeSegs;
+            indices.push(botRings.innerLip[i], holeBot[hi1], holeBot[hi0]);
+            indices.push(botRings.innerLip[i], holeBot[hi1], botRings.innerLip[i + 1]);
+          }
+        }
+      } else {
+        for (let i = 0; i < holeSegs; i++) {
+          const j = (i + 1) % holeSegs;
+          const ri0 = Math.floor((i / holeSegs) * rimSegs) % rimSegs;
+          const ri1 = Math.floor((j / holeSegs) * rimSegs) % rimSegs;
+          indices.push(rimBot[ri1], rimBot[ri0], holeBot[i]);
+          indices.push(rimBot[ri1], holeBot[i], holeBot[j]);
+        }
       }
 
-      for (let i = 0; i < labelSegs; i++) {
-        const j = (i + 1) % labelSegs;
-        const a = (i / labelSegs) * Math.PI * 2;
-        const b = (j / labelSegs) * Math.PI * 2;
-        const t0 = addVert(Math.cos(a) * discR, Math.sin(a) * discR, topZ);
-        const t1 = addVert(Math.cos(b) * discR, Math.sin(b) * discR, topZ);
-        indices.push(t0, botOuter[i], botOuter[j]);
-        indices.push(t0, botOuter[j], t1);
+      // Outer edge & inner spindle hole walls
+      for (let i = 0; i < rimSegs; i++) {
+        const j = (i + 1) % rimSegs;
+        indices.push(rimTop[i], rimBot[i], rimBot[j]);
+        indices.push(rimTop[i], rimBot[j], rimTop[j]);
       }
-
-      for (let i = 0; i < labelSegs; i++) {
-        const j = (i + 1) % labelSegs;
-        const a = (i / labelSegs) * Math.PI * 2;
-        const b = (j / labelSegs) * Math.PI * 2;
-        const t0 = addVert(Math.cos(a) * holeR, Math.sin(a) * holeR, topZ);
-        const t1 = addVert(Math.cos(b) * holeR, Math.sin(b) * holeR, topZ);
-        indices.push(t1, botInner[j], botInner[i]);
-        indices.push(t1, botInner[i], t0);
+      for (let i = 0; i < holeSegs; i++) {
+        const j = (i + 1) % holeSegs;
+        indices.push(holeTop[j], holeBot[j], holeBot[i]);
+        indices.push(holeTop[j], holeBot[i], holeTop[i]);
       }
 
       const geo = new THREE.BufferGeometry();
@@ -916,38 +1508,289 @@
       return geo;
     }
 
-    // ---------- Export STL & CSV ----------
+    // ---------- 3-Tower Delta XY Rig ----------
+    const TOWER_ANGLES = [Math.PI / 2, Math.PI / 2 + (2 * Math.PI) / 3, Math.PI / 2 + (4 * Math.PI) / 3];
+    const TOWER_COLORS = [0x56b6ff, 0x3dd68c, 0xc678dd];
+
+    function buildDeltaRig(p) {
+      deltaGroup.clear();
+      carriages = [];
+      rodMeshes = [];
+
+      const railMat = new THREE.MeshStandardMaterial({ color: 0x3d4452, metalness: 0.6, roughness: 0.35 });
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x1d2129, metalness: 0.4, roughness: 0.6 });
+
+      const baseRing = new THREE.Mesh(new THREE.TorusGeometry(p.towerR, 1.5, 10, 72), baseMat);
+      deltaGroup.add(baseRing);
+
+      for (let k = 0; k < 3; k++) {
+        const ang = TOWER_ANGLES[k];
+        const tx = Math.cos(ang) * p.towerR;
+        const ty = Math.sin(ang) * p.towerR;
+
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.5, p.towerH, 14), railMat);
+        col.rotation.x = Math.PI / 2;
+        col.position.set(tx, ty, p.towerH / 2);
+        deltaGroup.add(col);
+
+        const carMat = new THREE.MeshStandardMaterial({ color: TOWER_COLORS[k], roughness: 0.35 });
+        const carriage = new THREE.Mesh(new THREE.BoxGeometry(7, 7, 6), carMat);
+        carriage.position.set(tx, ty, p.towerH * 0.65);
+        deltaGroup.add(carriage);
+        carriages.push(carriage);
+
+        const rodMat = new THREE.MeshStandardMaterial({ color: 0xd0d6e0, metalness: 0.7, roughness: 0.25 });
+        const rodA = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 1, 8), rodMat);
+        const rodB = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 1, 8), rodMat);
+        deltaGroup.add(rodA, rodB);
+        rodMeshes.push([rodA, rodB]);
+      }
+
+      effectorMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(p.effectorR, p.effectorR, 2.2, 24),
+        new THREE.MeshStandardMaterial({ color: 0x2d333f, metalness: 0.5, roughness: 0.4 })
+      );
+      effectorMesh.rotation.x = Math.PI / 2;
+      deltaGroup.add(effectorMesh);
+
+      stylusTip = new THREE.Mesh(
+        new THREE.ConeGeometry(1.1, 5.5, 14),
+        new THREE.MeshStandardMaterial({ color: 0xe8a838, emissive: 0x553300, roughness: 0.25 })
+      );
+      stylusTip.rotation.x = -Math.PI;
+      deltaGroup.add(stylusTip);
+    }
+
+    function positionRodBetween(mesh, a, b) {
+      const dir = new THREE.Vector3().subVectors(b, a);
+      const len = dir.length();
+      mesh.scale.set(1, Math.max(0.001, len), 1);
+      mesh.position.copy(a).add(b).multiplyScalar(0.5);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    }
+
+    function solveDeltaIK(ex, ey, ez, p) {
+      const rEff = Math.max(5, p.towerR - p.effectorR);
+      const zHeights = [];
+      let reachable = true;
+
+      for (let k = 0; k < 3; k++) {
+        const ang = TOWER_ANGLES[k];
+        const cx = Math.cos(ang) * rEff;
+        const cy = Math.sin(ang) * rEff;
+        const dx = ex - cx;
+        const dy = ey - cy;
+        const d2 = dx * dx + dy * dy;
+        const rem = p.rodLen * p.rodLen - d2;
+        if (rem < 0) {
+          reachable = false;
+          zHeights.push(ez + p.rodLen * 0.5);
+        } else {
+          zHeights.push(ez + Math.sqrt(rem));
+        }
+      }
+      return { zHeights, reachable };
+    }
+
+    function updateKinematicsAtProgress(u, p) {
+      const samples = getActiveGrooveSamples();
+      if (!samples.length || !effectorMesh) return;
+      const wrappedU = ((u % 1) + 1) % 1;
+      const n = samples.length;
+      const idx = Math.min(n - 1, Math.floor(wrappedU * n));
+      const s = samples[idx];
+
+      const platterAngle = p.deltaMode === "spin_track" ? s.angle : 0;
+      if (recordGroup) {
+        recordGroup.rotation.z = -platterAngle;
+      }
+
+      const needleAngle = p.deltaMode === "spin_track" ? 0 : s.angle;
+      const rVal = s.r || Math.hypot(s.x, s.y);
+      const ex = p.deltaMode === "spin_track" ? rVal : Math.cos(needleAngle) * rVal;
+      const ey = p.deltaMode === "spin_track" ? 0 : Math.sin(needleAngle) * rVal;
+      const microZ = s.mSig * 0.45 * p.stylusExcursion;
+      const localZ = s.z + microZ;
+      const stylusZ = recordFlipped ? Math.max(0, currentThickness - localZ) : localZ;
+      const effectorZ = stylusZ + 7.5;
+
+      effectorMesh.position.set(ex, ey, effectorZ);
+      stylusTip.position.set(ex, ey, stylusZ + 2.75);
+
+      const { zHeights, reachable } = solveDeltaIK(ex, ey, effectorZ, p);
+      kinStatusEl.textContent = reachable ? "Delta IK: locked" : "Delta IK: rod limit";
+      kinStatusEl.style.color = reachable ? "var(--success)" : "var(--danger)";
+
+      const rEff = Math.max(5, p.towerR - p.effectorR);
+      const perpOffset = 2.6;
+
+      for (let k = 0; k < 3; k++) {
+        const ang = TOWER_ANGLES[k];
+        const px = -Math.sin(ang) * perpOffset;
+        const py = Math.cos(ang) * perpOffset;
+        const cz = zHeights[k];
+
+        carriages[k].position.set(Math.cos(ang) * p.towerR, Math.sin(ang) * p.towerR, cz);
+
+        const cPos1 = new THREE.Vector3(Math.cos(ang) * rEff + px, Math.sin(ang) * rEff + py, cz);
+        const cPos2 = new THREE.Vector3(Math.cos(ang) * rEff - px, Math.sin(ang) * rEff - py, cz);
+        const ePos1 = new THREE.Vector3(ex + px, ey + py, effectorZ);
+        const ePos2 = new THREE.Vector3(ex - px, ey - py, effectorZ);
+
+        positionRodBetween(rodMeshes[k][0], cPos1, ePos1);
+        positionRodBetween(rodMeshes[k][1], cPos2, ePos2);
+      }
+
+      const activeTrack = getActiveTrack();
+      const dur = activeTrack ? activeTrack.duration : 1.33;
+
+      telXYZ.textContent = `${ex.toFixed(1)}, ${ey.toFixed(1)}, ${stylusZ.toFixed(2)}`;
+      telA.textContent = `z = ${zHeights[0].toFixed(1)} mm`;
+      telB.textContent = `z = ${zHeights[1].toFixed(1)} mm`;
+      telC.textContent = `z = ${zHeights[2].toFixed(1)} mm`;
+      telSig.textContent = `${s.depth.toFixed(2)} mm · ${s.lSig.toFixed(2)} / ${s.rSig.toFixed(2)}`;
+
+      const curSec = wrappedU * dur;
+      timeReadout.textContent = `${curSec.toFixed(2)} s / ${dur.toFixed(2)} s`;
+      if (!scrubber.matches(":active")) {
+        scrubber.value = wrappedU.toFixed(4);
+      }
+    }
+
+    // ---------- Web Audio Playback Sync ----------
+    function startPlayback(fromProgress = playProgress) {
+      const activeTrack = getActiveTrack();
+      if (!activeTrack || !activeTrack.buffer) return;
+      stopAudioNode();
+
+      const ctx = ensureAudioCtx();
+      const src = ctx.createBufferSource();
+      src.buffer = activeTrack.buffer;
+      src.loop = loopForeverEl.checked;
+      src.loopStart = 0;
+      src.loopEnd = Math.min(activeTrack.buffer.duration, activeTrack.duration);
+
+      const rpmRatio = parseFloat(document.getElementById("rpm").value) / (100 / 3);
+      src.playbackRate.value = rpmRatio;
+      src.connect(ctx.destination);
+
+      const segDur = src.loopEnd;
+      const wrapped = ((fromProgress % 1) + 1) % 1;
+      const startOffset = Math.min(Math.max(0, segDur - 0.001), wrapped * segDur);
+      if (src.loop) {
+        src.start(0, startOffset);
+      } else {
+        src.start(0, startOffset, Math.max(0.01, segDur - startOffset));
+      }
+      sourceNode = src;
+      isPlaying = true;
+      btnPlay.textContent = "Pause";
+    }
+
+    function stopAudioNode() {
+      if (sourceNode) {
+        try { sourceNode.stop(); } catch (_) {}
+        sourceNode.disconnect();
+        sourceNode = null;
+      }
+    }
+
+    function stopPlayback() {
+      stopAudioNode();
+      isPlaying = false;
+      btnPlay.textContent = "Play Record";
+    }
+
+    function enablePlaybackAndExport() {
+      btnExportStl.disabled = false;
+      btnExportCsv.disabled = false;
+      btnPlay.disabled = false;
+      btnStop.disabled = false;
+      scrubber.disabled = false;
+    }
+
+    loopForeverEl.addEventListener("change", () => {
+      if (isPlaying) startPlayback(playProgress);
+    });
+
+    btnPlay.addEventListener("click", () => {
+      if (isPlaying) {
+        stopPlayback();
+      } else {
+        if (playProgress >= 0.999 && !loopForeverEl.checked) playProgress = 0;
+        startPlayback(playProgress);
+      }
+    });
+
+    btnStop.addEventListener("click", () => {
+      stopPlayback();
+      playProgress = 0;
+      updateKinematicsAtProgress(0, getParams());
+    });
+
+    scrubber.addEventListener("input", () => {
+      playProgress = parseFloat(scrubber.value);
+      updateKinematicsAtProgress(playProgress, getParams());
+      if (isPlaying) startPlayback(playProgress);
+    });
+
+    // ---------- STL & CSV Export ----------
     btnExportStl.addEventListener("click", () => {
-      if (!recordMesh || !lastGeneratedMeta) return;
+      if (!recordMesh) return;
       const exporter = new STLExporter();
-      const mesh = recordMesh.clone();
-      mesh.rotation.x = 0;
-      mesh.updateMatrixWorld(true);
-      const result = exporter.parse(mesh, { binary: true });
-      const blob = new Blob([result], { type: "application/octet-stream" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `song-record-${lastGeneratedMeta.shape}-${lastGeneratedMeta.mode}.stl`;
-      a.click();
-      URL.revokeObjectURL(a.href);
-      setStatus(`STL downloaded (${lastGeneratedMeta.shape}, ${lastGeneratedMeta.mode}, binary).`, "ok");
+      const stl = exporter.parse(recordMesh, { binary: true });
+      downloadBlob(new Blob([stl], { type: "application/octet-stream" }), "double-sided-delta-record.stl");
     });
 
     btnExportCsv.addEventListener("click", () => {
-      if (!lastCsvRows || !lastCsvRows.length || !lastGeneratedMeta) return;
+      if (!lastCsvRows || !lastCsvRows.length) return;
       const headers = Object.keys(lastCsvRows[0]);
       const lines = [
         headers.join(","),
-        ...lastCsvRows.map((row) => headers.map((h) => row[h]).join(",")),
+        ...lastCsvRows.map(r => headers.map(h => r[h]).join(",")),
       ];
-      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `song-record-${lastGeneratedMeta.shape}-${lastGeneratedMeta.mode}.csv`;
-      a.click();
-      URL.revokeObjectURL(a.href);
-      setStatus(`CSV downloaded (${lastCsvRows.length} rows).`, "ok");
+      downloadBlob(new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" }), "delta-groove-path.csv");
     });
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // ---------- Render Loop ----------
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+
+      const activeTrack = getActiveTrack();
+      const dur = activeTrack ? activeTrack.duration : 1.33;
+
+      if (isPlaying && dur > 0) {
+        const rpmRatio = parseFloat(document.getElementById("rpm").value) / (100 / 3);
+        playProgress += (dt * rpmRatio) / dur;
+        if (playProgress >= 1) {
+          if (loopForeverEl.checked) {
+            playProgress = playProgress % 1;
+            updateKinematicsAtProgress(playProgress, getParams());
+          } else {
+            playProgress = 1;
+            updateKinematicsAtProgress(1, getParams());
+            stopPlayback();
+          }
+        } else {
+          updateKinematicsAtProgress(playProgress, getParams());
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
   </script>
 </body>
 </html>
