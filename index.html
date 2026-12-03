@@ -582,6 +582,7 @@
     const telSig = document.getElementById("telSig");
 
     const stlLoader = new STLLoader();
+    const stlExporter = new STLExporter();
 
     ampSlider.addEventListener("input", () => {
       ampOut.textContent = parseFloat(ampSlider.value).toFixed(2);
@@ -589,7 +590,6 @@
     excSlider.addEventListener("input", () => {
       excOut.textContent = parseFloat(excSlider.value).toFixed(2) + "×";
     });
-
     doubleSidedEl.addEventListener("change", () => {
       sideBControlsEl.style.display = doubleSidedEl.checked ? "block" : "none";
     });
@@ -601,6 +601,26 @@
     }
     circularGrooveEl.addEventListener("change", syncGrooveNote);
     syncGrooveNote();
+
+    function getParams() {
+      return {
+        diameter: Math.max(40, parseFloat(document.getElementById("diameter").value) || 120),
+        hole: Math.max(1, parseFloat(document.getElementById("hole").value) || 7.2),
+        outerR: Math.max(10, parseFloat(document.getElementById("outerR").value) || 45),
+        innerR: Math.max(8, parseFloat(document.getElementById("innerR").value) || 22),
+        thickness: Math.max(1.0, parseFloat(document.getElementById("thickness").value) || 2.4),
+        pitch: Math.max(0.4, parseFloat(document.getElementById("pitch").value) || 1.6),
+        towerR: Math.max(50, parseFloat(document.getElementById("towerR").value) || 95),
+        effectorR: Math.max(4, parseFloat(document.getElementById("effectorR").value) || 14),
+        rodLen: Math.max(60, parseFloat(document.getElementById("rodLen").value) || 115),
+        towerH: Math.max(50, parseFloat(document.getElementById("towerH").value) || 110),
+        amplitude: parseFloat(ampSlider.value) || 0.32,
+        stylusExcursion: parseFloat(excSlider.value) || 1.0,
+        samplesPerRev: Math.max(120, Math.min(4800, parseInt(document.getElementById("samplesPerRev").value, 10) || 1200)),
+        maxDuration: Math.max(0.1, parseFloat(document.getElementById("maxDuration").value) || 1.33),
+        rpm: parseFloat(document.getElementById("rpm").value) || (100 / 3),
+      };
+    }
 
     // ---------- Side A & Side B Audio State ----------
     function createTrackState() {
@@ -631,9 +651,9 @@
     let lastCsvRows = null;
 
     // ---------- 3D Scene State ----------
-    let recordGroup = new THREE.Group();
+    const recordGroup = new THREE.Group();
     let recordMesh = null;
-    let deltaGroup = new THREE.Group();
+    const deltaGroup = new THREE.Group();
     let carriages = [];
     let rodMeshes = [];
     let effectorMesh = null;
@@ -698,6 +718,44 @@
       return audioCtx;
     }
 
+    function computePeak(arr) {
+      let peak = 1e-6;
+      for (let i = 0; i < arr.length; i++) {
+        const v = Math.abs(arr[i]);
+        if (v > peak) peak = v;
+      }
+      return peak;
+    }
+
+    function drawWaveform(left, right, stereo) {
+      if (!left || !left.length) return;
+      const ctx = waveCanvas.getContext("2d");
+      const w = (waveCanvas.width = waveCanvas.clientWidth || 320);
+      const h = (waveCanvas.height = waveCanvas.clientHeight || 52);
+      ctx.clearRect(0, 0, w, h);
+
+      const drawChannel = (data, color, yMid, scaleY) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        const step = Math.max(1, Math.floor(data.length / w));
+        for (let x = 0; x < w; x++) {
+          const idx = Math.min(data.length - 1, x * step);
+          const y = yMid - data[idx] * scaleY;
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      };
+
+      if (stereo && right) {
+        drawChannel(left, "#56b6ff", h * 0.32, h * 0.28);
+        drawChannel(right, "#ff7b72", h * 0.68, h * 0.28);
+      } else {
+        drawChannel(left, "#e8a838", h * 0.5, h * 0.42);
+      }
+    }
+
     function getActiveTrack() {
       if (recordFlipped && doubleSidedEl.checked && hasCustomSideB && sideB.buffer) {
         return sideB;
@@ -718,6 +776,12 @@
         return Math.max(0.05, bufDur);
       }
       return Math.max(0.05, Math.min(p.maxDuration, bufDur));
+    }
+
+    function updateTimeReadout(progress, totalSec) {
+      const curSec = Math.max(0, Math.min(1, progress)) * totalSec;
+      timeReadout.textContent = `${curSec.toFixed(2)} s / ${totalSec.toFixed(2)} s`;
+      scrubber.value = String(progress);
     }
 
     // ---------- Flip Record Over ----------
@@ -752,6 +816,45 @@
 
     btnFlipRecord.addEventListener("click", toggleFlipRecord);
     btnFlipTransport.addEventListener("click", toggleFlipRecord);
+
+    // ---------- STL Flat-Lay & Surface Orientation ----------
+    function orientStlToRecordSurface(geo) {
+      geo.computeBoundingBox();
+      const box = geo.boundingBox;
+      const size = new THREE.Vector3();
+      box.getSize(size);
+
+      // 1. Align the thinnest bounding dimension to Z so the STL lies flat
+      if (size.x < size.y && size.x < size.z) {
+        geo.rotateY(Math.PI / 2); // X -> Z
+      } else if (size.y < size.x && size.y < size.z) {
+        geo.rotateX(-Math.PI / 2); // Y -> Z
+      }
+
+      // 2. Orient primary face normals upward (+Z)
+      geo.computeVertexNormals();
+      const normAttr = geo.attributes.normal;
+      if (normAttr) {
+        let sumZ = 0;
+        for (let i = 0; i < normAttr.count; i++) {
+          sumZ += normAttr.getZ(i);
+        }
+        if (sumZ < 0) {
+          geo.rotateX(Math.PI);
+          geo.computeVertexNormals();
+        }
+      }
+
+      // 3. Center in X/Y and seat bottom flush at Z = 0
+      geo.computeBoundingBox();
+      const alignedBox = geo.boundingBox;
+      const center = new THREE.Vector3();
+      alignedBox.getCenter(center);
+
+      geo.translate(-center.x, -center.y, -alignedBox.min.z);
+      geo.computeBoundingBox();
+      geo.computeBoundingSphere();
+    }
 
     // ---------- File Picking ----------
     dropzone.addEventListener("click", () => fileInput.click());
@@ -892,18 +995,12 @@
     }
 
     async function handleStlFile(file) {
-      setStatus("Loading STL mesh…", "working");
+      setStatus("Loading and orienting STL mesh…", "working");
       try {
         const buf = await file.arrayBuffer();
         const geo = stlLoader.parse(buf);
-        geo.computeVertexNormals();
-        geo.computeBoundingBox();
 
-        const bbox = geo.boundingBox;
-        const center = new THREE.Vector3();
-        bbox.getCenter(center);
-        geo.translate(-center.x, -center.y, -bbox.min.z);
-        geo.computeBoundingBox();
+        orientStlToRecordSurface(geo);
         currentThickness = Math.max(1.2, geo.boundingBox.max.z - geo.boundingBox.min.z);
 
         const p = getParams();
@@ -921,584 +1018,168 @@
         recordGroup.add(recordMesh);
 
         sideA.duration = getTargetDuration(sideA, p);
-        sideB.duration = getTargetDuration(hasCustomSideB ? sideB : sideA, p);
-        sideA.samples = extractGrooveSamplesFromGeometry(geo, p, sideA.duration, false);
-        sideB.samples = extractGrooveSamplesFromGeometry(geo, p, sideB.duration, true);
-
-        addGrooveLines(sideA.samples, sideB.samples, p.circularGroove);
-
-        const synthA = synthesizeBufferFromSamples(sideA.samples, sideA.duration);
-        populateTrackFromBuffer(sideA, synthA);
-        if (!hasCustomSideB) {
-          const synthB = synthesizeBufferFromSamples(sideB.samples, sideB.duration);
-          populateTrackFromBuffer(sideB, synthB);
-        }
-
-        drawWaveform(sideA.left, sideA.right, channelModeEl.value === "stereo");
-        waveWrap.style.display = "block";
-        lastCsvRows = buildCsvFromSamples(sideA.samples);
-        enablePlaybackAndExport();
-        playProgress = 0;
-        scrubber.value = 0;
-        updateKinematicsAtProgress(0, p);
-        setStatus(`Loaded STL (${sideA.samples.length} groove points). Ready to play.`, "ok");
+        btnGenerate.disabled = false;
+        btnExportStl.disabled = false;
+        btnExportCsv.disabled = false;
+        btnPlay.disabled = false;
+        btnStop.disabled = false;
+        scrubber.disabled = false;
+        updateTimeReadout(playProgress, sideA.duration);
+        setStatus(`Loaded and laid "${file.name}" flat on the record surface.`, "ok");
       } catch (err) {
         console.error(err);
-        setStatus("Failed to parse STL file: " + err.message, "err");
+        setStatus("Could not load or orient STL file.", "err");
       }
-    }
-
-    function extractGrooveSamplesFromGeometry(geo, p, durationSec, bottomFace) {
-      const pos = geo.attributes.position;
-      const buckets = new Map();
-      const count = pos.count;
-      const stepStride = Math.max(1, Math.floor(count / 24000));
-
-      for (let i = 0; i < count; i += stepStride) {
-        const x = pos.getX(i);
-        const y = pos.getY(i);
-        const z = pos.getZ(i);
-        const r = Math.hypot(x, y);
-        if (r < 4) continue;
-        let ang = Math.atan2(y, x);
-        if (ang < 0) ang += Math.PI * 2;
-        const bin = Math.min(p.samplesPerRev - 1, Math.floor((ang / (Math.PI * 2)) * p.samplesPerRev));
-
-        const rErr = Math.abs(r - p.outerR);
-        const zScore = bottomFace ? -z * 0.5 : z * 0.5;
-        const score = rErr * 2 + zScore;
-        const prev = buckets.get(bin);
-        if (!prev || score < prev.score) {
-          buckets.set(bin, { x, y, z, r, angle: ang, score });
-        }
-      }
-
-      const samples = [];
-      for (let b = 0; b < p.samplesPerRev; b++) {
-        const u = b / p.samplesPerRev;
-        const angle = u * Math.PI * 2;
-        const found = buckets.get(b);
-        const r = found ? found.r : p.outerR;
-        const x = found ? found.x : Math.cos(angle) * r;
-        const y = found ? found.y : Math.sin(angle) * r;
-        const z = found ? found.z : (bottomFace ? p.amplitude * 0.5 : currentThickness - p.amplitude * 0.5);
-        const depth = bottomFace ? Math.max(0, z) : Math.max(0, currentThickness - z);
-        const sig = Math.max(-1, Math.min(1, (depth - p.amplitude * 0.5) / Math.max(0.05, p.amplitude * 0.5)));
-        samples.push({
-          x, y, r, angle, depth, z,
-          lMod: 0, rMod: 0,
-          mSig: sig, lSig: sig, rSig: sig * 0.85,
-          audioTime: u * durationSec,
-        });
-      }
-      return samples;
     }
 
     async function handleCsvFile(file) {
-      setStatus("Parsing CSV groove path…", "working");
+      setStatus("Parsing CSV groove data…", "working");
       try {
         const text = await file.text();
-        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-        if (lines.length < 2) throw new Error("CSV has no data rows.");
-
-        const headers = lines[0].split(",").map(h => h.trim().toLowerCase());
-        const idx = (name) => headers.indexOf(name);
-        const cStep = idx("step"), cAng = idx("angle_deg"), cTime = idx("time_s");
-        const cR = idx("radius_mm"), cX = idx("x_mm"), cY = idx("y_mm");
-        const cZ = idx("z_trough_mm"), cDepth = idx("depth_mm");
-        const cL = idx("left_norm"), cRnorm = idx("right_norm");
-
-        const p = getParams();
-        currentThickness = p.thickness;
+        const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
         const samples = [];
-
-        for (let r = 1; r < lines.length; r++) {
-          const cols = lines[r].split(",").map(v => parseFloat(v.trim()));
-          if (cols.length < 3 || cols.some(v => Number.isNaN(v))) continue;
-
-          const u = (r - 1) / Math.max(1, lines.length - 1);
-          const angle = cAng >= 0 ? (cols[cAng] * Math.PI) / 180 : u * Math.PI * 2;
-          const radius = cR >= 0 ? cols[cR] : p.outerR;
-          const x = cX >= 0 ? cols[cX] : Math.cos(angle) * radius;
-          const y = cY >= 0 ? cols[cY] : Math.sin(angle) * radius;
-          const depth = cDepth >= 0 ? cols[cDepth] : p.amplitude * 0.5;
-          const z = cZ >= 0 ? cols[cZ] : Math.max(0, p.thickness - depth);
-          const lSig = cL >= 0 ? Math.max(-1, Math.min(1, cols[cL])) : Math.max(-1, Math.min(1, (depth - p.amplitude * 0.5) / Math.max(0.05, p.amplitude * 0.5)));
-          const rSig = cRnorm >= 0 ? Math.max(-1, Math.min(1, cols[cRnorm])) : lSig;
-          const mSig = 0.5 * (lSig + rSig);
-          const audioTime = cTime >= 0 ? cols[cTime] : u * p.maxDuration;
-
-          samples.push({
-            x, y, r: radius || Math.hypot(x, y), angle, depth, z,
-            lMod: 0, rMod: 0, mSig, lSig, rSig, audioTime,
-          });
+        for (let i = 0; i < lines.length; i++) {
+          const cols = lines[i].split(",").map((c) => parseFloat(c.trim()));
+          if (cols.length >= 2 && cols.every((n) => Number.isFinite(n))) {
+            const [t, x, y, depth, lVal, rVal] = cols;
+            if (cols.length >= 4) {
+              samples.push({
+                t: t || i * 0.001,
+                x: x || 0,
+                y: y || 0,
+                depth: depth || 0,
+                l: lVal || 0,
+                r: rVal || 0,
+              });
+            } else {
+              samples.push({
+                t: i * 0.001,
+                x: 0,
+                y: 0,
+                depth: cols[1] || 0,
+                l: cols[1] || 0,
+                r: cols[2] ?? cols[1] ?? 0,
+              });
+            }
+          }
         }
-        if (samples.length < 2) throw new Error("No valid coordinate rows in CSV.");
-
-        const maxT = Math.max(...samples.map(s => s.audioTime));
-        sideA.duration = playFullRecordEl.checked
-          ? Math.max(0.25, maxT || 60 / p.rpm)
-          : Math.max(0.25, Math.min(p.maxDuration, maxT || 60 / p.rpm));
+        if (!samples.length) {
+          setStatus("No numeric groove rows found in CSV.", "err");
+          return;
+        }
         sideA.samples = samples;
-        sideB.samples = samples.map(s => ({ ...s, z: Math.max(0, p.thickness - s.z) }));
-        sideB.duration = sideA.duration;
-
-        const firstR = samples[0].r || p.outerR;
-        const discR = Math.max(p.diameter / 2, firstR + 8);
-        recordGroup.clear();
-        applyRecordFlipTransform();
-
-        const discGeo = new THREE.CylinderGeometry(discR, discR, p.thickness, 72, 1, false);
-        discGeo.rotateX(Math.PI / 2);
-        discGeo.translate(0, 0, p.thickness / 2);
-        recordMesh = new THREE.Mesh(
-          discGeo,
-          new THREE.MeshStandardMaterial({ color: 0x222630, metalness: 0.25, roughness: 0.45 })
-        );
-        recordGroup.add(recordMesh);
-        addGrooveLines(sideA.samples, sideB.samples, p.circularGroove);
-        buildDeltaRig(p);
-
-        const synthA = synthesizeBufferFromSamples(sideA.samples, sideA.duration);
-        populateTrackFromBuffer(sideA, synthA);
-        if (!hasCustomSideB) populateTrackFromBuffer(sideB, synthA);
-
-        drawWaveform(sideA.left, sideA.right, channelModeEl.value === "stereo");
-        waveWrap.style.display = "block";
-        lastCsvRows = buildCsvFromSamples(sideA.samples);
-        enablePlaybackAndExport();
-        playProgress = 0;
-        scrubber.value = 0;
-        updateKinematicsAtProgress(0, p);
-        setStatus(`Loaded CSV (${samples.length} points). Ready to play.`, "ok");
-      } catch (err) {
-        console.error(err);
-        setStatus("Failed to load CSV: " + err.message, "err");
-      }
-    }
-
-    function synthesizeBufferFromSamples(samples, durationSec) {
-      const sr = 22050;
-      const totalFrames = Math.max(2205, Math.floor(durationSec * sr));
-      const buf = ensureAudioCtx().createBuffer(2, totalFrames, sr);
-      const outL = buf.getChannelData(0);
-      const outR = buf.getChannelData(1);
-
-      let phase = 0;
-      for (let i = 0; i < totalFrames; i++) {
-        const u = i / totalFrames;
-        const sIdx = Math.min(samples.length - 1, Math.floor(u * samples.length));
-        const s = samples[sIdx];
-        const freq = 260 + 280 * Math.abs(s.mSig);
-        phase += (2 * Math.PI * freq) / sr;
-        outL[i] = 0.25 * (s.lSig * 0.65 + Math.sin(phase) * Math.abs(s.lSig));
-        outR[i] = 0.25 * (s.rSig * 0.65 + Math.sin(phase + 0.3) * Math.abs(s.rSig));
-      }
-      return buf;
-    }
-
-    function buildCsvFromSamples(samples) {
-      return samples.map((s, i) => ({
-        step: i,
-        angle_deg: ((s.angle * 180) / Math.PI).toFixed(4),
-        time_s: s.audioTime.toFixed(6),
-        radius_mm: s.r.toFixed(6),
-        x_mm: s.x.toFixed(6),
-        y_mm: s.y.toFixed(6),
-        z_trough_mm: s.z.toFixed(6),
-        depth_mm: s.depth.toFixed(6),
-        left_norm: s.lSig.toFixed(6),
-        right_norm: s.rSig.toFixed(6),
-      }));
-    }
-
-    function addGrooveLines(samplesA, samplesB, isCircular) {
-      if (samplesA && samplesA.length) {
-        const ptsA = samplesA.map(s => new THREE.Vector3(s.x, s.y, s.z + 0.06));
-        if (isCircular && ptsA.length > 1) ptsA.push(ptsA[0].clone());
-        grooveLineA = new THREE.Line(
-          new THREE.BufferGeometry().setFromPoints(ptsA),
-          new THREE.LineBasicMaterial({ color: 0xe8a838, transparent: true, opacity: 0.65 })
-        );
-        recordGroup.add(grooveLineA);
-      }
-      if (doubleSidedEl.checked && samplesB && samplesB.length) {
-        const ptsB = samplesB.map(s => new THREE.Vector3(s.x, s.y, s.z - 0.06));
-        if (isCircular && ptsB.length > 1) ptsB.push(ptsB[0].clone());
-        grooveLineB = new THREE.Line(
-          new THREE.BufferGeometry().setFromPoints(ptsB),
-          new THREE.LineBasicMaterial({ color: 0x56b6ff, transparent: true, opacity: 0.55 })
-        );
-        recordGroup.add(grooveLineB);
-      }
-    }
-
-    function computePeak(samples) {
-      let peak = 0;
-      for (let i = 0; i < samples.length; i++) {
-        const a = Math.abs(samples[i]);
-        if (a > peak) peak = a;
-      }
-      return peak < 1e-6 ? 1 : peak;
-    }
-
-    function drawChannelLine(ctx, samples, w, h, color) {
-      if (!samples || !samples.length) return;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      const step = Math.max(1, Math.floor(samples.length / w));
-      for (let x = 0; x < w; x++) {
-        let min = 1, max = -1;
-        const start = x * step;
-        for (let i = 0; i < step && start + i < samples.length; i++) {
-          const v = samples[start + i];
-          if (v < min) min = v;
-          if (v > max) max = v;
-        }
-        ctx.moveTo(x, (1 - max) * 0.5 * h);
-        ctx.lineTo(x, (1 - min) * 0.5 * h);
-      }
-      ctx.stroke();
-    }
-
-    function drawWaveform(left, right, isStereo) {
-      const canvas = waveCanvas;
-      const dpr = window.devicePixelRatio || 1;
-      const w = canvas.clientWidth || 320;
-      const h = canvas.clientHeight || 52;
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      const ctx = canvas.getContext("2d");
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = "#12151b";
-      ctx.fillRect(0, 0, w, h);
-      if (isStereo) {
-        drawChannelLine(ctx, left, w, h, "#56b6ff");
-        drawChannelLine(ctx, right, w, h, "#ff7b72");
-      } else {
-        const active = getActiveTrack();
-        drawChannelLine(ctx, active && active.mono ? active.mono : left, w, h, "#e8a838");
-      }
-    }
-
-    function sampleAudioAt(bufferArr, peak, timeSec, sampleRate) {
-      if (!bufferArr || !bufferArr.length) return 0;
-      const len = bufferArr.length;
-      const clampedT = Math.max(0, Math.min(timeSec, (len - 1) / sampleRate));
-      const pos = clampedT * sampleRate;
-      const idx0 = Math.min(len - 1, Math.floor(pos));
-      const idx1 = Math.min(len - 1, idx0 + 1);
-      const frac = pos - idx0;
-      return (bufferArr[idx0] * (1 - frac) + bufferArr[idx1] * frac) / peak;
-    }
-
-    // ---------- Parameters & Double-Sided Record Generation ----------
-    function getParams() {
-      return {
-        doubleSided: doubleSidedEl.checked,
-        circularGroove: circularGrooveEl.checked,
-        diameter: parseFloat(document.getElementById("diameter").value),
-        hole: parseFloat(document.getElementById("hole").value),
-        outerR: parseFloat(document.getElementById("outerR").value),
-        innerR: parseFloat(document.getElementById("innerR").value),
-        thickness: parseFloat(document.getElementById("thickness").value),
-        pitch: parseFloat(document.getElementById("pitch").value),
-        towerR: parseFloat(document.getElementById("towerR").value),
-        effectorR: parseFloat(document.getElementById("effectorR").value),
-        rodLen: parseFloat(document.getElementById("rodLen").value),
-        towerH: parseFloat(document.getElementById("towerH").value),
-        deltaMode: deltaModeEl.value,
-        stylusExcursion: parseFloat(excSlider.value),
-        channelMode: channelModeEl.value,
-        rpm: parseFloat(document.getElementById("rpm").value),
-        amplitude: parseFloat(ampSlider.value),
-        samplesPerRev: parseInt(document.getElementById("samplesPerRev").value, 10),
-        maxDuration: parseFloat(document.getElementById("maxDuration").value),
-      };
-    }
-
-    btnGenerate.addEventListener("click", () => {
-      if (!sideA.mono) return;
-      stopPlayback();
-      try {
+        sideB.samples = samples;
+        sideA.duration = Math.max(0.1, samples[samples.length - 1].t - samples[0].t);
         const p = getParams();
-        buildDoubleSidedRecordAndDelta(p);
-        enablePlaybackAndExport();
-        playProgress = 0;
-        scrubber.value = 0;
-        updateKinematicsAtProgress(0, p);
-        setStatus(
-          `${p.doubleSided ? "Double-sided" : "Single-sided"} record armed (${getActiveTrack().duration.toFixed(2)} s).`,
-          "ok"
-        );
+        buildDeltaRig(p);
+        updateGrooveLines(p);
+        btnPlay.disabled = false;
+        btnStop.disabled = false;
+        scrubber.disabled = false;
+        btnExportCsv.disabled = false;
+        updateTimeReadout(playProgress, sideA.duration);
+        setStatus(`Loaded ${samples.length} CSV groove samples from ${file.name}.`, "ok");
       } catch (err) {
         console.error(err);
-        setStatus(err.message, "err");
+        setStatus("Failed to parse CSV file.", "err");
       }
-    });
+    }
 
-    function computeSideSamples(track, p, isBottomFace) {
-      const topZ = p.thickness;
-      const secondsPerTurn = 60 / p.rpm;
+    // ---------- Record Groove Generation ----------
+    function sampleChannelAt(arr, peak, u) {
+      if (!arr || !arr.length) return 0;
+      const idx = Math.min(arr.length - 1, Math.max(0, Math.floor(u * (arr.length - 1))));
+      return arr[idx] / peak;
+    }
+
+    function buildGrooveSamplesForTrack(track, p, stereo, faceSign) {
       const dur = getTargetDuration(track, p);
-      track.duration = dur;
-
-      const turns = p.circularGroove
-        ? 1
-        : Math.max(1, Math.min((p.outerR - p.innerR) / p.pitch, dur / secondsPerTurn));
-
-      const totalSamples = p.circularGroove
-        ? Math.max(120, p.samplesPerRev)
-        : Math.max(120, Math.floor(turns * p.samplesPerRev));
-
-      const isStereo = p.channelMode === "stereo";
-      const maxModShift = Math.min(p.pitch * 0.14, p.amplitude * 0.45);
+      const revs = (dur * p.rpm) / 60;
+      const totalSamples = Math.max(180, Math.min(24000, Math.round(revs * p.samplesPerRev)));
       const samples = [];
-      const sr = track.buffer ? track.buffer.sampleRate : 22050;
+      const isCircular = circularGrooveEl.checked;
+      const maxRadialSpan = Math.max(2, p.outerR - p.innerR);
+      const spiralRevs = Math.max(1, maxRadialSpan / p.pitch);
 
-      for (let i = 0; i < totalSamples; i++) {
+      for (let i = 0; i <= totalSamples; i++) {
         const u = i / totalSamples;
-        const tSpiral = i / Math.max(1, totalSamples - 1);
-        const angle = u * turns * Math.PI * 2;
-        const radius = p.circularGroove ? p.outerR : p.outerR - tSpiral * turns * p.pitch;
-        const audioTime = u * dur;
+        const t = u * dur;
+        const theta = u * revs * Math.PI * 2 * faceSign;
+        const r = isCircular
+          ? p.outerR
+          : Math.max(p.innerR, p.outerR - ((u * revs) % spiralRevs) * p.pitch);
 
-        const mSig = sampleAudioAt(track.mono, track.monoPeak, audioTime, sr);
-        const lSig = sampleAudioAt(track.left, track.leftPeak, audioTime, sr);
-        const rSig = sampleAudioAt(track.right, track.rightPeak, audioTime, sr);
+        const lVal = sampleChannelAt(track.left, track.leftPeak, u);
+        const rVal = stereo
+          ? sampleChannelAt(track.right, track.rightPeak, u)
+          : sampleChannelAt(track.mono, track.monoPeak, u);
+        const monoVal = stereo ? 0.5 * (lVal + rVal) : lVal;
 
-        const depth = isStereo
-          ? p.amplitude * (0.4 + 0.6 * (0.5 + 0.25 * (lSig + rSig)))
-          : p.amplitude * (0.4 + 0.6 * (0.5 + 0.5 * mSig));
+        const radialExcursion = stereo ? (rVal - lVal) * 0.25 * p.amplitude : 0;
+        const effR = r + radialExcursion;
+        const x = effR * Math.cos(theta);
+        const y = effR * Math.sin(theta);
+        const depth = monoVal * p.amplitude;
 
-        const lMod = isStereo ? lSig * maxModShift : 0;
-        const rMod = isStereo ? rSig * maxModShift : 0;
-        const zVal = isBottomFace ? depth : topZ - depth;
-        const xVal = Math.cos(angle) * radius;
-        const yVal = Math.sin(angle) * radius;
-
-        samples.push({
-          x: xVal, y: yVal, r: radius, angle, depth, z: zVal,
-          lMod, rMod, mSig, lSig, rSig, audioTime,
-        });
+        samples.push({ t, x, y, r: effR, theta, depth, l: lVal, rSig: rVal });
       }
-      return samples;
+      return { samples, dur };
     }
 
-    function buildDoubleSidedRecordAndDelta(p) {
-      if (p.diameter <= p.hole) throw new Error("Disc diameter must be larger than center hole.");
-      if (p.outerR * 2 >= p.diameter) throw new Error("Groove radius exceeds disc radius.");
-      if (p.doubleSided && p.amplitude * 2 >= p.thickness) {
-        throw new Error("Increase disc thickness or reduce groove amplitude for double-sided grooves.");
-      }
-      if (!p.circularGroove && p.outerR <= p.innerR) {
-        throw new Error("Outer radius must be larger than inner radius in spiral mode.");
-      }
-
-      currentThickness = p.thickness;
-      const discR = p.diameter / 2;
-      const holeR = p.hole / 2;
-      const isStereo = p.channelMode === "stereo";
-
-      sideA.samples = computeSideSamples(sideA, p, false);
-      const trackBSource = (p.doubleSided && hasCustomSideB && sideB.buffer) ? sideB : sideA;
-      sideB.samples = p.doubleSided ? computeSideSamples(trackBSource, p, true) : [];
-      if (!hasCustomSideB && p.doubleSided) {
-        sideB.buffer = sideA.buffer;
-        sideB.mono = sideA.mono;
-        sideB.left = sideA.left;
-        sideB.right = sideA.right;
-        sideB.monoPeak = sideA.monoPeak;
-        sideB.leftPeak = sideA.leftPeak;
-        sideB.rightPeak = sideA.rightPeak;
-        sideB.duration = sideA.duration;
-      }
-
-      lastCsvRows = buildCsvFromSamples(sideA.samples);
-
-      recordGroup.clear();
-      applyRecordFlipTransform();
-      const geo = buildDoubleSidedMeshGeometry(
-        discR, holeR, p.thickness, sideA.samples, sideB.samples, p, isStereo, p.circularGroove
-      );
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0x23262e,
-        metalness: 0.25,
-        roughness: 0.42,
-        side: THREE.DoubleSide,
-      });
-      recordMesh = new THREE.Mesh(geo, mat);
-      recordGroup.add(recordMesh);
-      addGrooveLines(sideA.samples, sideB.samples, p.circularGroove);
-      buildDeltaRig(p);
-    }
-
-    function buildGrooveFaceRings(samples, zBase, isBottom, p, isStereo, addVert) {
-      const n = samples.length;
-      const halfW = Math.min(Math.max(p.pitch * 0.38, 0.25), 0.55);
-      const outerLip = new Array(n);
-      const innerLip = new Array(n);
-      const trough = new Array(n);
-
-      for (let i = 0; i < n; i++) {
-        const s = samples[i];
-        const rx = s.x / (s.r || 1e-6);
-        const ry = s.y / (s.r || 1e-6);
-        const outerOffset = isStereo ? Math.max(0.08, halfW + s.lMod) : halfW;
-        const innerOffset = isStereo ? Math.max(0.08, halfW - s.rMod) : halfW;
-        const troughShift = isStereo ? 0.5 * (s.lMod - s.rMod) : 0;
-
-        outerLip[i] = addVert(s.x + rx * outerOffset, s.y + ry * outerOffset, zBase);
-        innerLip[i] = addVert(s.x - rx * innerOffset, s.y - ry * innerOffset, zBase);
-        trough[i] = addVert(s.x + rx * troughShift, s.y + ry * troughShift, s.z);
-      }
-      return { outerLip, innerLip, trough };
-    }
-
-    function connectGrooveChannel(ringA, ringB, indices, n, segLimit, flipWinding) {
-      for (let i = 0; i < segLimit; i++) {
-        const next = (i + 1) % n;
-        if (!flipWinding) {
-          indices.push(ringA[i], ringB[i], ringB[next]);
-          indices.push(ringA[i], ringB[next], ringA[next]);
-        } else {
-          indices.push(ringA[i], ringB[next], ringB[i]);
-          indices.push(ringA[i], ringA[next], ringB[next]);
-        }
-      }
-    }
-
-    function buildDoubleSidedMeshGeometry(discR, holeR, thickness, samplesTop, samplesBot, p, isStereo, isCircular) {
+    function buildRecordMesh(p, samplesA, samplesB) {
+      const halfT = p.thickness * 0.5;
+      const radialSteps = 24;
+      const segs = Math.max(120, Math.min(samplesA.length, 4000));
       const positions = [];
       const indices = [];
-      const addVert = (x, y, z) => {
-        positions.push(x, y, z);
-        return positions.length / 3 - 1;
+
+      const getSurfaceZ = (samples, idx, theta, r, isTop) => {
+        const s = samples[Math.min(samples.length - 1, idx)];
+        const dTheta = Math.atan2(Math.sin(theta - s.theta), Math.cos(theta - s.theta));
+        const dR = r - s.r;
+        const grooveWidth = Math.max(0.4, p.pitch * 0.42);
+        const alongMatch = Math.max(0, 1 - Math.abs(dTheta) * r / (p.pitch * 1.4));
+        const profile = Math.exp(-(dR * dR) / (2 * grooveWidth * grooveWidth * 0.25));
+        const cut = s.depth * alongMatch * profile;
+        return isTop ? halfT - cut : -halfT + cut;
       };
 
-      const n = samplesTop.length;
-      const segLimit = isCircular ? n : n - 1;
-      const topRings = buildGrooveFaceRings(samplesTop, thickness, false, p, isStereo, addVert);
+      // Top & bottom annular rings
+      for (let face = 0; face < 2; face++) {
+        const isTop = face === 0;
+        const activeSamples = isTop ? samplesA : (doubleSidedEl.checked ? samplesB : samplesA);
+        const baseVertex = positions.length / 3;
 
-      // Top V-groove walls
-      connectGrooveChannel(topRings.outerLip, topRings.trough, indices, n, segLimit, false);
-      connectGrooveChannel(topRings.innerLip, topRings.outerLip, indices, n, segLimit, true);
-      connectGrooveChannel(topRings.innerLip, topRings.trough, indices, n, segLimit, true);
+        for (let i = 0; i <= segs; i++) {
+          const frac = i / segs;
+          const sIdx = Math.min(activeSamples.length - 1, Math.floor(frac * (activeSamples.length - 1)));
+          const s = activeSamples[sIdx];
+          const theta = frac * Math.PI * 2 * (isTop ? 1 : -1);
 
-      const rimSegs = Math.min(p.samplesPerRev, 180);
-      const rimTop = [];
-      const rimBot = [];
-      for (let i = 0; i < rimSegs; i++) {
-        const a = (i / rimSegs) * Math.PI * 2;
-        rimTop.push(addVert(Math.cos(a) * discR, Math.sin(a) * discR, thickness));
-        rimBot.push(addVert(Math.cos(a) * discR, Math.sin(a) * discR, 0));
-      }
-
-      const holeSegs = 64;
-      const holeTop = [];
-      const holeBot = [];
-      for (let i = 0; i < holeSegs; i++) {
-        const a = (i / holeSegs) * Math.PI * 2;
-        holeTop.push(addVert(Math.cos(a) * holeR, Math.sin(a) * holeR, thickness));
-        holeBot.push(addVert(Math.cos(a) * holeR, Math.sin(a) * holeR, 0));
-      }
-
-      if (isCircular) {
-        for (let i = 0; i < n; i++) {
-          const next = (i + 1) % n;
-          const ri0 = Math.floor((i / n) * rimSegs) % rimSegs;
-          const ri1 = Math.floor((next / n) * rimSegs) % rimSegs;
-          indices.push(rimTop[ri0], topRings.outerLip[i], topRings.outerLip[next]);
-          indices.push(rimTop[ri0], topRings.outerLip[next], rimTop[ri1]);
-
-          const hi0 = Math.floor((i / n) * holeSegs) % holeSegs;
-          const hi1 = Math.floor((next / n) * holeSegs) % holeSegs;
-          indices.push(topRings.innerLip[i], holeTop[hi0], holeTop[hi1]);
-          indices.push(topRings.innerLip[i], holeTop[hi1], topRings.innerLip[next]);
-        }
-      } else {
-        const spr = p.samplesPerRev;
-        for (let i = 0; i < n - spr - 1; i++) {
-          indices.push(topRings.innerLip[i], topRings.innerLip[i + 1], topRings.outerLip[i + spr + 1]);
-          indices.push(topRings.innerLip[i], topRings.outerLip[i + spr + 1], topRings.outerLip[i + spr]);
-        }
-        for (let i = 0; i < Math.min(spr, n - 1); i++) {
-          const ri0 = Math.floor((i / spr) * rimSegs) % rimSegs;
-          const ri1 = Math.floor(((i + 1) / spr) * rimSegs) % rimSegs;
-          indices.push(rimTop[ri0], topRings.outerLip[i], topRings.outerLip[i + 1]);
-          indices.push(rimTop[ri0], topRings.outerLip[i + 1], rimTop[ri1]);
-        }
-        const lastStart = Math.max(0, n - spr);
-        for (let i = lastStart; i < n - 1; i++) {
-          const t = (i - lastStart) / Math.max(1, n - 1 - lastStart);
-          const hi0 = Math.floor(t * holeSegs) % holeSegs;
-          const hi1 = Math.floor(((i + 1 - lastStart) / Math.max(1, n - 1 - lastStart)) * holeSegs) % holeSegs;
-          indices.push(topRings.innerLip[i], holeTop[hi0], holeTop[hi1]);
-          indices.push(topRings.innerLip[i], holeTop[hi1], topRings.innerLip[i + 1]);
-        }
-      }
-
-      // Bottom face: either double-sided groove or flat disc bottom
-      if (p.doubleSided && samplesBot && samplesBot.length === n) {
-        const botRings = buildGrooveFaceRings(samplesBot, 0, true, p, isStereo, addVert);
-        connectGrooveChannel(botRings.outerLip, botRings.trough, indices, n, segLimit, true);
-        connectGrooveChannel(botRings.innerLip, botRings.trough, indices, n, segLimit, false);
-
-        if (isCircular) {
-          for (let i = 0; i < n; i++) {
-            const next = (i + 1) % n;
-            const ri0 = Math.floor((i / n) * rimSegs) % rimSegs;
-            const ri1 = Math.floor((next / n) * rimSegs) % rimSegs;
-            indices.push(rimBot[ri0], botRings.outerLip[next], botRings.outerLip[i]);
-            indices.push(rimBot[ri0], botRings.outerLip[ri1], botRings.outerLip[next]);
-
-            const hi0 = Math.floor((i / n) * holeSegs) % holeSegs;
-            const hi1 = Math.floor((next / n) * holeSegs) % holeSegs;
-            indices.push(botRings.innerLip[i], holeBot[hi1], holeBot[hi0]);
-            indices.push(botRings.innerLip[i], botRings.innerLip[next], holeBot[hi1]);
-          }
-        } else {
-          const spr = p.samplesPerRev;
-          for (let i = 0; i < n - spr - 1; i++) {
-            indices.push(botRings.innerLip[i], botRings.outerLip[i + spr + 1], botRings.innerLip[i + 1]);
-            indices.push(botRings.innerLip[i], botRings.outerLip[i + spr], botRings.outerLip[i + spr + 1]);
-          }
-          for (let i = 0; i < Math.min(spr, n - 1); i++) {
-            const ri0 = Math.floor((i / spr) * rimSegs) % rimSegs;
-            const ri1 = Math.floor(((i + 1) / spr) * rimSegs) % rimSegs;
-            indices.push(rimBot[ri0], botRings.outerLip[i + 1], botRings.outerLip[i]);
-            indices.push(rimBot[ri0], botRings.outerLip[ri1], botRings.outerLip[i + 1]);
-          }
-          const lastStart = Math.max(0, n - spr);
-          for (let i = lastStart; i < n - 1; i++) {
-            const t = (i - lastStart) / Math.max(1, n - 1 - lastStart);
-            const hi0 = Math.floor(t * holeSegs) % holeSegs;
-            const hi1 = Math.floor(((i + 1 - lastStart) / Math.max(1, n - 1 - lastStart)) * holeSegs) % holeSegs;
-            indices.push(botRings.innerLip[i], holeBot[hi1], holeBot[hi0]);
-            indices.push(botRings.innerLip[i], holeBot[hi1], botRings.innerLip[i + 1]);
+          for (let j = 0; j <= radialSteps; j++) {
+            const vFrac = j / radialSteps;
+            const r = p.hole * 0.5 + vFrac * (p.diameter * 0.5 - p.hole * 0.5);
+            const x = r * Math.cos(theta);
+            const y = r * Math.sin(theta);
+            const z = getSurfaceZ(activeSamples, sIdx, theta, r, isTop);
+            positions.push(x, y, z);
           }
         }
-      } else {
-        for (let i = 0; i < holeSegs; i++) {
-          const j = (i + 1) % holeSegs;
-          const ri0 = Math.floor((i / holeSegs) * rimSegs) % rimSegs;
-          const ri1 = Math.floor((j / holeSegs) * rimSegs) % rimSegs;
-          indices.push(rimBot[ri1], rimBot[ri0], holeBot[i]);
-          indices.push(rimBot[ri1], holeBot[i], holeBot[j]);
-        }
-      }
 
-      // Outer edge & inner spindle hole walls
-      for (let i = 0; i < rimSegs; i++) {
-        const j = (i + 1) % rimSegs;
-        indices.push(rimTop[i], rimBot[i], rimBot[j]);
-        indices.push(rimTop[i], rimBot[j], rimTop[j]);
-      }
-      for (let i = 0; i < holeSegs; i++) {
-        const j = (i + 1) % holeSegs;
-        indices.push(holeTop[j], holeBot[j], holeBot[i]);
-        indices.push(holeTop[j], holeBot[i], holeTop[i]);
+        const stride = radialSteps + 1;
+        for (let i = 0; i < segs; i++) {
+          for (let j = 0; j < radialSteps; j++) {
+            const a = baseVertex + i * stride + j;
+            const b = baseVertex + (i + 1) * stride + j;
+            const c = baseVertex + (i + 1) * stride + (j + 1);
+            const d = baseVertex + i * stride + (j + 1);
+            if (isTop) {
+              indices.push(a, b, d, b, c, d);
+            } else {
+              indices.push(a, d, b, b, d, c);
+            }
+          }
+        }
       }
 
       const geo = new THREE.BufferGeometry();
@@ -1508,283 +1189,346 @@
       return geo;
     }
 
-    // ---------- 3-Tower Delta XY Rig ----------
-    const TOWER_ANGLES = [Math.PI / 2, Math.PI / 2 + (2 * Math.PI) / 3, Math.PI / 2 + (4 * Math.PI) / 3];
-    const TOWER_COLORS = [0x56b6ff, 0x3dd68c, 0xc678dd];
-
-    function buildDeltaRig(p) {
-      deltaGroup.clear();
-      carriages = [];
-      rodMeshes = [];
-
-      const railMat = new THREE.MeshStandardMaterial({ color: 0x3d4452, metalness: 0.6, roughness: 0.35 });
-      const baseMat = new THREE.MeshStandardMaterial({ color: 0x1d2129, metalness: 0.4, roughness: 0.6 });
-
-      const baseRing = new THREE.Mesh(new THREE.TorusGeometry(p.towerR, 1.5, 10, 72), baseMat);
-      deltaGroup.add(baseRing);
-
-      for (let k = 0; k < 3; k++) {
-        const ang = TOWER_ANGLES[k];
-        const tx = Math.cos(ang) * p.towerR;
-        const ty = Math.sin(ang) * p.towerR;
-
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.5, p.towerH, 14), railMat);
-        col.rotation.x = Math.PI / 2;
-        col.position.set(tx, ty, p.towerH / 2);
-        deltaGroup.add(col);
-
-        const carMat = new THREE.MeshStandardMaterial({ color: TOWER_COLORS[k], roughness: 0.35 });
-        const carriage = new THREE.Mesh(new THREE.BoxGeometry(7, 7, 6), carMat);
-        carriage.position.set(tx, ty, p.towerH * 0.65);
-        deltaGroup.add(carriage);
-        carriages.push(carriage);
-
-        const rodMat = new THREE.MeshStandardMaterial({ color: 0xd0d6e0, metalness: 0.7, roughness: 0.25 });
-        const rodA = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 1, 8), rodMat);
-        const rodB = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 1, 8), rodMat);
-        deltaGroup.add(rodA, rodB);
-        rodMeshes.push([rodA, rodB]);
+    function updateGrooveLines(p) {
+      if (grooveLineA) {
+        recordGroup.remove(grooveLineA);
+        grooveLineA.geometry.dispose();
+        grooveLineA = null;
       }
-
-      effectorMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(p.effectorR, p.effectorR, 2.2, 24),
-        new THREE.MeshStandardMaterial({ color: 0x2d333f, metalness: 0.5, roughness: 0.4 })
-      );
-      effectorMesh.rotation.x = Math.PI / 2;
-      deltaGroup.add(effectorMesh);
-
-      stylusTip = new THREE.Mesh(
-        new THREE.ConeGeometry(1.1, 5.5, 14),
-        new THREE.MeshStandardMaterial({ color: 0xe8a838, emissive: 0x553300, roughness: 0.25 })
-      );
-      stylusTip.rotation.x = -Math.PI;
-      deltaGroup.add(stylusTip);
-    }
-
-    function positionRodBetween(mesh, a, b) {
-      const dir = new THREE.Vector3().subVectors(b, a);
-      const len = dir.length();
-      mesh.scale.set(1, Math.max(0.001, len), 1);
-      mesh.position.copy(a).add(b).multiplyScalar(0.5);
-      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-    }
-
-    function solveDeltaIK(ex, ey, ez, p) {
-      const rEff = Math.max(5, p.towerR - p.effectorR);
-      const zHeights = [];
-      let reachable = true;
-
-      for (let k = 0; k < 3; k++) {
-        const ang = TOWER_ANGLES[k];
-        const cx = Math.cos(ang) * rEff;
-        const cy = Math.sin(ang) * rEff;
-        const dx = ex - cx;
-        const dy = ey - cy;
-        const d2 = dx * dx + dy * dy;
-        const rem = p.rodLen * p.rodLen - d2;
-        if (rem < 0) {
-          reachable = false;
-          zHeights.push(ez + p.rodLen * 0.5);
-        } else {
-          zHeights.push(ez + Math.sqrt(rem));
-        }
+      if (grooveLineB) {
+        recordGroup.remove(grooveLineB);
+        grooveLineB.geometry.dispose();
+        grooveLineB = null;
       }
-      return { zHeights, reachable };
-    }
-
-    function updateKinematicsAtProgress(u, p) {
-      const samples = getActiveGrooveSamples();
-      if (!samples.length || !effectorMesh) return;
-      const wrappedU = ((u % 1) + 1) % 1;
-      const n = samples.length;
-      const idx = Math.min(n - 1, Math.floor(wrappedU * n));
-      const s = samples[idx];
-
-      const platterAngle = p.deltaMode === "spin_track" ? s.angle : 0;
-      if (recordGroup) {
-        recordGroup.rotation.z = -platterAngle;
+      if (sideA.samples.length > 1) {
+        const ptsA = sideA.samples.map((s) => new THREE.Vector3(s.x, s.y, p.thickness * 0.5 + 0.15));
+        grooveLineA = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(ptsA),
+          new THREE.LineBasicMaterial({ color: 0xe8a838 })
+        );
+        recordGroup.add(grooveLineA);
       }
-
-      const needleAngle = p.deltaMode === "spin_track" ? 0 : s.angle;
-      const rVal = s.r || Math.hypot(s.x, s.y);
-      const ex = p.deltaMode === "spin_track" ? rVal : Math.cos(needleAngle) * rVal;
-      const ey = p.deltaMode === "spin_track" ? 0 : Math.sin(needleAngle) * rVal;
-      const microZ = s.mSig * 0.45 * p.stylusExcursion;
-      const localZ = s.z + microZ;
-      const stylusZ = recordFlipped ? Math.max(0, currentThickness - localZ) : localZ;
-      const effectorZ = stylusZ + 7.5;
-
-      effectorMesh.position.set(ex, ey, effectorZ);
-      stylusTip.position.set(ex, ey, stylusZ + 2.75);
-
-      const { zHeights, reachable } = solveDeltaIK(ex, ey, effectorZ, p);
-      kinStatusEl.textContent = reachable ? "Delta IK: locked" : "Delta IK: rod limit";
-      kinStatusEl.style.color = reachable ? "var(--success)" : "var(--danger)";
-
-      const rEff = Math.max(5, p.towerR - p.effectorR);
-      const perpOffset = 2.6;
-
-      for (let k = 0; k < 3; k++) {
-        const ang = TOWER_ANGLES[k];
-        const px = -Math.sin(ang) * perpOffset;
-        const py = Math.cos(ang) * perpOffset;
-        const cz = zHeights[k];
-
-        carriages[k].position.set(Math.cos(ang) * p.towerR, Math.sin(ang) * p.towerR, cz);
-
-        const cPos1 = new THREE.Vector3(Math.cos(ang) * rEff + px, Math.sin(ang) * rEff + py, cz);
-        const cPos2 = new THREE.Vector3(Math.cos(ang) * rEff - px, Math.sin(ang) * rEff - py, cz);
-        const ePos1 = new THREE.Vector3(ex + px, ey + py, effectorZ);
-        const ePos2 = new THREE.Vector3(ex - px, ey - py, effectorZ);
-
-        positionRodBetween(rodMeshes[k][0], cPos1, ePos1);
-        positionRodBetween(rodMeshes[k][1], cPos2, ePos2);
-      }
-
-      const activeTrack = getActiveTrack();
-      const dur = activeTrack ? activeTrack.duration : 1.33;
-
-      telXYZ.textContent = `${ex.toFixed(1)}, ${ey.toFixed(1)}, ${stylusZ.toFixed(2)}`;
-      telA.textContent = `z = ${zHeights[0].toFixed(1)} mm`;
-      telB.textContent = `z = ${zHeights[1].toFixed(1)} mm`;
-      telC.textContent = `z = ${zHeights[2].toFixed(1)} mm`;
-      telSig.textContent = `${s.depth.toFixed(2)} mm · ${s.lSig.toFixed(2)} / ${s.rSig.toFixed(2)}`;
-
-      const curSec = wrappedU * dur;
-      timeReadout.textContent = `${curSec.toFixed(2)} s / ${dur.toFixed(2)} s`;
-      if (!scrubber.matches(":active")) {
-        scrubber.value = wrappedU.toFixed(4);
+      if (doubleSidedEl.checked && sideB.samples.length > 1) {
+        const ptsB = sideB.samples.map((s) => new THREE.Vector3(s.x, s.y, -p.thickness * 0.5 - 0.15));
+        grooveLineB = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(ptsB),
+          new THREE.LineBasicMaterial({ color: 0x56b6ff })
+        );
+        recordGroup.add(grooveLineB);
       }
     }
 
-    // ---------- Web Audio Playback Sync ----------
-    function startPlayback(fromProgress = playProgress) {
-      const activeTrack = getActiveTrack();
-      if (!activeTrack || !activeTrack.buffer) return;
-      stopAudioNode();
+    btnGenerate.addEventListener("click", () => {
+      const p = getParams();
+      currentThickness = p.thickness;
+      const stereo = channelModeEl.value === "stereo";
 
-      const ctx = ensureAudioCtx();
-      const src = ctx.createBufferSource();
-      src.buffer = activeTrack.buffer;
-      src.loop = loopForeverEl.checked;
-      src.loopStart = 0;
-      src.loopEnd = Math.min(activeTrack.buffer.duration, activeTrack.duration);
+      const resA = buildGrooveSamplesForTrack(sideA, p, stereo, 1);
+      sideA.samples = resA.samples;
+      sideA.duration = resA.dur;
 
-      const rpmRatio = parseFloat(document.getElementById("rpm").value) / (100 / 3);
-      src.playbackRate.value = rpmRatio;
-      src.connect(ctx.destination);
+      const trackB = doubleSidedEl.checked && hasCustomSideB && sideB.buffer ? sideB : sideA;
+      const resB = buildGrooveSamplesForTrack(trackB, p, stereo, -1);
+      sideB.samples = resB.samples;
+      sideB.duration = resB.dur;
 
-      const segDur = src.loopEnd;
-      const wrapped = ((fromProgress % 1) + 1) % 1;
-      const startOffset = Math.min(Math.max(0, segDur - 0.001), wrapped * segDur);
-      if (src.loop) {
-        src.start(0, startOffset);
-      } else {
-        src.start(0, startOffset, Math.max(0.01, segDur - startOffset));
-      }
-      sourceNode = src;
-      isPlaying = true;
-      btnPlay.textContent = "Pause";
-    }
+      buildDeltaRig(p);
+      recordGroup.clear();
+      applyRecordFlipTransform();
 
-    function stopAudioNode() {
-      if (sourceNode) {
-        try { sourceNode.stop(); } catch (_) {}
-        sourceNode.disconnect();
-        sourceNode = null;
-      }
-    }
+      const meshGeo = buildRecordMesh(p, sideA.samples, sideB.samples);
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x1e2430,
+        metalness: 0.25,
+        roughness: 0.42,
+        side: THREE.DoubleSide,
+      });
+      recordMesh = new THREE.Mesh(meshGeo, mat);
+      recordGroup.add(recordMesh);
+      updateGrooveLines(p);
 
-    function stopPlayback() {
-      stopAudioNode();
-      isPlaying = false;
-      btnPlay.textContent = "Play Record";
-    }
+      lastCsvRows = sideA.samples.map((s) => [
+        s.t.toFixed(5),
+        s.x.toFixed(4),
+        s.y.toFixed(4),
+        s.depth.toFixed(5),
+        s.l.toFixed(5),
+        s.rSig.toFixed(5),
+      ]);
 
-    function enablePlaybackAndExport() {
       btnExportStl.disabled = false;
       btnExportCsv.disabled = false;
       btnPlay.disabled = false;
       btnStop.disabled = false;
       scrubber.disabled = false;
+
+      const activeDur = getTargetDuration(getActiveTrack(), p);
+      updateTimeReadout(playProgress, activeDur);
+      updateKinematicsAtProgress(playProgress, p);
+      setStatus(
+        `Generated ${doubleSidedEl.checked ? "double-sided" : "single-sided"} record (${sideA.samples.length} pts).`,
+        "ok"
+      );
+    });
+
+    // ---------- Delta XY Kinematics & Rig ----------
+    function buildDeltaRig(p) {
+      deltaGroup.clear();
+      carriages = [];
+      rodMeshes = [];
+
+      const towerAngles = [Math.PI / 2, (7 * Math.PI) / 6, (11 * Math.PI) / 6];
+      const towerColors = [0x56b6ff, 0x3dd68c, 0xc678dd];
+
+      const towerMat = new THREE.MeshStandardMaterial({ color: 0x3a4152, metalness: 0.5, roughness: 0.4 });
+      const rodMat = new THREE.MeshStandardMaterial({ color: 0xd0d6e0, metalness: 0.7, roughness: 0.25 });
+
+      towerAngles.forEach((ang, idx) => {
+        const tx = p.towerR * Math.cos(ang);
+        const ty = p.towerR * Math.sin(ang);
+
+        const colGeo = new THREE.CylinderGeometry(2.2, 2.2, p.towerH, 12);
+        colGeo.rotateX(Math.PI / 2);
+        const colMesh = new THREE.Mesh(colGeo, towerMat);
+        colMesh.position.set(tx, ty, p.towerH * 0.5);
+        deltaGroup.add(colMesh);
+
+        const carGeo = new THREE.BoxGeometry(7, 7, 6);
+        const carMat = new THREE.MeshStandardMaterial({ color: towerColors[idx], roughness: 0.35 });
+        const carMesh = new THREE.Mesh(carGeo, carMat);
+        carMesh.position.set(tx, ty, p.towerH * 0.75);
+        deltaGroup.add(carMesh);
+        carriages.push({ mesh: carMesh, angle: ang, x: tx, y: ty });
+
+        for (const offset of [-2.5, 2.5]) {
+          const rodGeo = new THREE.CylinderGeometry(0.9, 0.9, 1, 8);
+          rodGeo.rotateX(Math.PI / 2);
+          const rod = new THREE.Mesh(rodGeo, rodMat);
+          deltaGroup.add(rod);
+          rodMeshes.push({ mesh: rod, towerIdx: idx, offset });
+        }
+      });
+
+      const effGeo = new THREE.CylinderGeometry(p.effectorR, p.effectorR, 3.2, 24);
+      effGeo.rotateX(Math.PI / 2);
+      const effMat = new THREE.MeshStandardMaterial({ color: 0x2c3240, metalness: 0.4, roughness: 0.4 });
+      effectorMesh = new THREE.Mesh(effGeo, effMat);
+      deltaGroup.add(effectorMesh);
+
+      const tipGeo = new THREE.ConeGeometry(1.1, 4.5, 12);
+      tipGeo.rotateX(-Math.PI / 2);
+      const tipMat = new THREE.MeshStandardMaterial({ color: 0xe8a838, emissive: 0x553300 });
+      stylusTip = new THREE.Mesh(tipGeo, tipMat);
+      deltaGroup.add(stylusTip);
     }
 
-    loopForeverEl.addEventListener("change", () => {
-      if (isPlaying) startPlayback(playProgress);
-    });
+    function solveTowerZ(x, y, z, towerX, towerY, effectorR, rodLen) {
+      const dx = towerX - (x + effectorR * (towerX / Math.max(1e-6, Math.hypot(towerX, towerY))));
+      const dy = towerY - (y + effectorR * (towerY / Math.max(1e-6, Math.hypot(towerX, towerY))));
+      const horizDistSq = dx * dx + dy * dy;
+      const rem = rodLen * rodLen - horizDistSq;
+      if (rem < 0) {
+        return { zCar: z + Math.sqrt(Math.max(0, rodLen * rodLen - Math.min(rodLen * rodLen, horizDistSq))), reachable: false };
+      }
+      return { zCar: z + Math.sqrt(rem), reachable: true };
+    }
+
+    function updateKinematicsAtProgress(progress, p) {
+      const samples = getActiveGrooveSamples();
+      if (!effectorMesh) return;
+
+      let ex = 0;
+      let ey = 0;
+      let ez = currentThickness + 4.0;
+      let depth = 0;
+      let lVal = 0;
+      let rVal = 0;
+
+      if (samples.length) {
+        const idx = Math.min(samples.length - 1, Math.max(0, Math.floor(progress * (samples.length - 1))));
+        const s = samples[idx];
+        depth = s.depth || 0;
+        lVal = s.l || 0;
+        rVal = s.rSig || 0;
+
+        const mode = deltaModeEl.value;
+        if (mode === "spin_track") {
+          const spinAngle = progress * Math.PI * 2 * ((p.rpm * getTargetDuration(getActiveTrack(), p)) / 60);
+          recordGroup.rotation.z = spinAngle;
+          const rad = Math.hypot(s.x, s.y);
+          ex = rad + (rVal - lVal) * 0.4 * p.stylusExcursion;
+          ey = 0;
+        } else {
+          recordGroup.rotation.z = 0;
+          ex = s.x + (rVal - lVal) * 0.35 * p.stylusExcursion;
+          ey = s.y;
+        }
+        ez = currentThickness + 1.8 - depth * p.stylusExcursion;
+      }
+
+      effectorMesh.position.set(ex, ey, ez + 2.2);
+      stylusTip.position.set(ex, ey, ez);
+
+      let allReachable = true;
+      const zVals = [];
+      carriages.forEach((car) => {
+        const sol = solveTowerZ(ex, ey, ez + 2.2, car.x, car.y, p.effectorR, p.rodLen);
+        if (!sol.reachable) allReachable = false;
+        const clampedZ = Math.max(4, Math.min(p.towerH, sol.zCar));
+        car.mesh.position.z = clampedZ;
+        zVals.push(clampedZ);
+      });
+
+      rodMeshes.forEach((rObj) => {
+        const car = carriages[rObj.towerIdx];
+        const perpX = -Math.sin(car.angle) * rObj.offset;
+        const perpY = Math.cos(car.angle) * rObj.offset;
+        const p1 = new THREE.Vector3(car.x + perpX, car.y + perpY, car.mesh.position.z);
+        const p2 = new THREE.Vector3(ex + perpX * 0.45, ey + perpY * 0.45, ez + 2.2);
+        const mid = p1.clone().add(p2).multiplyScalar(0.5);
+        const len = p1.distanceTo(p2);
+        rObj.mesh.position.copy(mid);
+        rObj.mesh.scale.set(1, 1, Math.max(0.001, len));
+        rObj.mesh.lookAt(p2);
+      });
+
+      kinStatusEl.textContent = allReachable ? "Effector: reachable" : "Effector: near limit";
+      kinStatusEl.style.color = allReachable ? "var(--success)" : "var(--danger)";
+
+      telXYZ.textContent = `${ex.toFixed(1)}, ${ey.toFixed(1)}, ${ez.toFixed(1)}`;
+      if (zVals.length >= 3) {
+        telA.textContent = `z = ${zVals[0].toFixed(1)} mm`;
+        telB.textContent = `z = ${zVals[1].toFixed(1)} mm`;
+        telC.textContent = `z = ${zVals[2].toFixed(1)} mm`;
+      }
+      telSig.textContent = `${depth.toFixed(2)} mm · ${lVal.toFixed(2)} / ${rVal.toFixed(2)}`;
+    }
+
+    // ---------- Audio & Loop Playback ----------
+    function stopAudioSource() {
+      if (sourceNode) {
+        try {
+          sourceNode.stop();
+          sourceNode.disconnect();
+        } catch (_) {}
+        sourceNode = null;
+      }
+    }
+
+    function startPlayback(startProg = playProgress) {
+      stopAudioSource();
+      const p = getParams();
+      const track = getActiveTrack();
+      const totalDur = getTargetDuration(track, p);
+      playProgress = startProg % 1;
+      isPlaying = true;
+      lastFrameTime = performance.now();
+
+      if (track && track.buffer) {
+        const ctx = ensureAudioCtx();
+        const src = ctx.createBufferSource();
+        src.buffer = track.buffer;
+        src.loop = loopForeverEl.checked;
+        const offset = Math.min(track.buffer.duration - 0.01, playProgress * totalDur);
+        src.connect(ctx.destination);
+        src.start(0, Math.max(0, offset));
+        sourceNode = src;
+      }
+      btnPlay.textContent = "Pause";
+    }
+
+    function pausePlayback() {
+      isPlaying = false;
+      stopAudioSource();
+      btnPlay.textContent = "Play Record";
+    }
+
+    function stopPlayback() {
+      isPlaying = false;
+      stopAudioSource();
+      playProgress = 0;
+      const p = getParams();
+      updateTimeReadout(0, getTargetDuration(getActiveTrack(), p));
+      updateKinematicsAtProgress(0, p);
+      btnPlay.textContent = "Play Record";
+    }
 
     btnPlay.addEventListener("click", () => {
-      if (isPlaying) {
-        stopPlayback();
-      } else {
-        if (playProgress >= 0.999 && !loopForeverEl.checked) playProgress = 0;
-        startPlayback(playProgress);
-      }
+      if (isPlaying) pausePlayback();
+      else startPlayback(playProgress);
     });
-
-    btnStop.addEventListener("click", () => {
-      stopPlayback();
-      playProgress = 0;
-      updateKinematicsAtProgress(0, getParams());
-    });
+    btnStop.addEventListener("click", stopPlayback);
 
     scrubber.addEventListener("input", () => {
-      playProgress = parseFloat(scrubber.value);
-      updateKinematicsAtProgress(playProgress, getParams());
+      playProgress = parseFloat(scrubber.value) || 0;
+      const p = getParams();
+      updateTimeReadout(playProgress, getTargetDuration(getActiveTrack(), p));
+      updateKinematicsAtProgress(playProgress, p);
       if (isPlaying) startPlayback(playProgress);
     });
 
-    // ---------- STL & CSV Export ----------
+    // ---------- Export STL & CSV ----------
     btnExportStl.addEventListener("click", () => {
       if (!recordMesh) return;
-      const exporter = new STLExporter();
-      const stl = exporter.parse(recordMesh, { binary: true });
-      downloadBlob(new Blob([stl], { type: "application/octet-stream" }), "double-sided-delta-record.stl");
-    });
-
-    btnExportCsv.addEventListener("click", () => {
-      if (!lastCsvRows || !lastCsvRows.length) return;
-      const headers = Object.keys(lastCsvRows[0]);
-      const lines = [
-        headers.join(","),
-        ...lastCsvRows.map(r => headers.map(h => r[h]).join(",")),
-      ];
-      downloadBlob(new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" }), "delta-groove-path.csv");
-    });
-
-    function downloadBlob(blob, filename) {
+      const exported = stlExporter.parse(recordMesh, { binary: false });
+      const blob = new Blob([exported], { type: "model/stl" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = filename;
+      a.download = "delta-record-oriented.stl";
       a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }
+      URL.revokeObjectURL(url);
+      setStatus("Exported STL mesh.", "ok");
+    });
+
+    btnExportCsv.addEventListener("click", () => {
+      const samples = getActiveGrooveSamples();
+      if (!samples.length) return;
+      const header = "t_sec,x_mm,y_mm,depth_mm,left,right\n";
+      const rows = lastCsvRows || samples.map((s) => [
+        (s.t || 0).toFixed(5),
+        (s.x || 0).toFixed(4),
+        (s.y || 0).toFixed(4),
+        (s.depth || 0).toFixed(5),
+        (s.l || 0).toFixed(5),
+        (s.rSig ?? s.r ?? 0).toFixed(5),
+      ]);
+      const csv = header + rows.map((r) => r.join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "delta-groove-path.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatus("Exported CSV groove path.", "ok");
+    });
 
     // ---------- Render Loop ----------
+    const initP = getParams();
+    buildDeltaRig(initP);
+    updateKinematicsAtProgress(0, initP);
+
     function animate(now) {
       requestAnimationFrame(animate);
       const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
       lastFrameTime = now;
 
-      const activeTrack = getActiveTrack();
-      const dur = activeTrack ? activeTrack.duration : 1.33;
+      const p = getParams();
+      const totalDur = getTargetDuration(getActiveTrack(), p);
 
-      if (isPlaying && dur > 0) {
-        const rpmRatio = parseFloat(document.getElementById("rpm").value) / (100 / 3);
-        playProgress += (dt * rpmRatio) / dur;
+      if (isPlaying) {
+        playProgress += dt / Math.max(0.05, totalDur);
         if (playProgress >= 1) {
           if (loopForeverEl.checked) {
-            playProgress = playProgress % 1;
-            updateKinematicsAtProgress(playProgress, getParams());
+            playProgress %= 1;
           } else {
             playProgress = 1;
-            updateKinematicsAtProgress(1, getParams());
-            stopPlayback();
+            pausePlayback();
           }
-        } else {
-          updateKinematicsAtProgress(playProgress, getParams());
         }
+        updateTimeReadout(playProgress, totalDur);
+        updateKinematicsAtProgress(playProgress, p);
       }
 
       controls.update();
