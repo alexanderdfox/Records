@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SVG Path &amp; MP4 Spiral Record Player (Reliable SVG Audio)</title>
+  <title>SVG Path &amp; MP4 Spiral Record Player (Spirals, V-Groove &amp; Concentric Circles)</title>
   <style>
     :root {
       --bg: #0f1115;
@@ -103,7 +103,7 @@
     <div>
       <h1>SVG Path &amp; MP4 Spiral Record Player</h1>
       <div class="sub">
-        Unified dual-spiral V-groove player with embedded SVG stereo recovery, spiral-trend removal, and any-speed playback.
+        Unified dual-spiral, 45°/45° V-groove, and concentric-circle SVG import/export with embedded stereo recovery and any-speed playback.
       </div>
     </div>
 
@@ -113,17 +113,17 @@
       <button id="revBtn" type="button">Reverse: OFF</button>
       <button id="swapBtn" type="button">Swap L/R: OFF</button>
       <button id="invBtn" type="button">Invert R: OFF</button>
-      <button id="svgBtn" disabled>Export V-Groove SVG</button>
+      <button id="svgBtn" disabled>Export SVG</button>
       <button id="wavBtn" disabled>Export Stereo WAV</button>
 
       <label class="btn">Load SVG <input id="svgInput" type="file" accept=".svg,image/svg+xml" /></label>
-      <label class="btn">Load MP4 → V-Groove <input id="mp4Input" type="file" accept="video/mp4,.mp4,video/*" /></label>
+      <label class="btn">Load MP4 → Groove <input id="mp4Input" type="file" accept="video/mp4,.mp4,video/*" /></label>
 
       <label class="field">
         SVG Audio
         <select id="svgAudioMode">
-          <option value="auto" selected>Auto (PCM → V-Walls → Path)</option>
-          <option value="geometry">Force Path Geometry</option>
+          <option value="auto" selected>Auto (PCM → V-Walls → Rings/Path)</option>
+          <option value="geometry">Force Geometry</option>
           <option value="pcm">Force Embedded PCM</option>
         </select>
       </label>
@@ -132,6 +132,7 @@
         SVG Style
         <select id="svgStyleSelect">
           <option value="vgroove" selected>Dual V-Groove (45°/45° Walls)</option>
+          <option value="circles">Concentric Circles (L/R Rings)</option>
           <option value="unified">Unified Spiral + Walls</option>
           <option value="centerline">Centerlines Only</option>
         </select>
@@ -148,7 +149,7 @@
       </label>
 
       <label class="field">
-        Spiral Turns
+        Rings / Turns
         <input id="turnsInput" type="number" min="4" max="250" step="1" value="48" style="width:74px;" />
       </label>
 
@@ -191,7 +192,7 @@
     </div>
 
     <div id="dropZone" class="drop">
-      Drop an <code>.svg</code> or <code>.mp4</code> file here. Exported SVGs include embedded stereo groove data so re-loaded SVGs sound identical.
+      Drop an <code>.svg</code> (spirals, V-grooves, or concentric circles) or <code>.mp4</code> file here.
     </div>
 
     <div class="grid">
@@ -344,7 +345,58 @@
       return parts.join(" ");
     }
 
+    function encodeConcentricCirclesSvg(leftRaw, rightRaw, sampleRate, rings, depth, vGap) {
+      const n = Math.min(leftRaw.length, rightRaw.length);
+      const peakSlice = (arr, k, totalRings) => {
+        const start = Math.floor((k / totalRings) * arr.length);
+        const end = Math.min(arr.length, Math.max(start + 1, Math.floor(((k + 1) / totalRings) * arr.length)));
+        let maxAbs = 0, signVal = 0;
+        for (let i = start; i < end; i++) {
+          const v = arr[i];
+          if (Math.abs(v) >= maxAbs) { maxAbs = Math.abs(v); signVal = v; }
+        }
+        return signVal;
+      };
+
+      const rOuter = 266, rInner = 42;
+      const body = [];
+      const addDiscRings = (cx, cy, prefix, color, rawArr, otherArr) => {
+        body.push(`<circle id="spindle_${prefix}" cx="${cx}" cy="${cy}" r="7" fill="#111827"/>`);
+        for (let k = 0; k < rings; k++) {
+          const t = rings > 1 ? k / (rings - 1) : 0;
+          const baseR = rOuter + (rInner - rOuter) * t;
+          const s = peakSlice(rawArr, k, rings);
+          const o = peakSlice(otherArr, k, rings);
+          const diff = (s - o) * 0.5 * COS_45;
+          const rCenter = Math.max(12, baseR + s * depth);
+          const rOut = Math.max(14, rCenter + vGap * 0.45 + diff * depth);
+          const rIn = Math.max(10, rCenter - vGap * 0.45 - diff * depth);
+          body.push(`<circle id="ring_${prefix}_${k}" cx="${cx}" cy="${cy}" r="${rCenter.toFixed(2)}" fill="none" stroke="${color}" stroke-width="1.05"/>`);
+          body.push(`<circle id="wall_outer_${prefix}_${k}" cx="${cx}" cy="${cy}" r="${rOut.toFixed(2)}" fill="none" stroke="#6ee7b7" stroke-width="0.45" opacity="0.7"/>`);
+          body.push(`<circle id="wall_inner_${prefix}_${k}" cx="${cx}" cy="${cy}" r="${rIn.toFixed(2)}" fill="none" stroke="#d97706" stroke-width="0.45" opacity="0.7"/>`);
+        }
+      };
+
+      addDiscRings(300, 300, "left", "#059669", leftRaw, rightRaw);
+      addDiscRings(900, 300, "right", "#2563eb", rightRaw, leftRaw);
+
+      const pcm = encodeStereoBase64(leftRaw, rightRaw);
+      const pcmSr = Math.max(8000, Math.round(sampleRate / pcm.step));
+      return [
+        `<?xml version="1.0" encoding="UTF-8"?>`,
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600" data-groove="concentric-rings" data-rpm="33.333333" data-sample-rate="${sampleRate}" data-pcm-sr="${pcmSr}" data-turns="${rings}">`,
+        `  <rect width="100%" height="100%" fill="#ffffff"/>`,
+        ...body.map((line) => `  ${line}`),
+        `  <metadata id="vg-pcm">${pcm.b64}</metadata>`,
+        `</svg>`
+      ].join("\n");
+    }
+
     function encodeUnifiedVGrooveSvg(leftRaw, rightRaw, sampleRate, turns, depth, vGap, style) {
+      if (style === "circles") {
+        return encodeConcentricCirclesSvg(leftRaw, rightRaw, sampleRate, turns, depth, vGap);
+      }
+
       const n = Math.min(leftRaw.length, rightRaw.length);
       const pathPts = turns * 256;
       const downsamplePeak = (arr) => {
@@ -453,7 +505,7 @@
 
       const norm = normalizeStereo(leftRaw, rightRaw);
       const svgText = encodeUnifiedVGrooveSvg(norm.left, norm.right, sampleRate, turns, depth, vGap, style);
-      return { svgText, audio: { left: norm.left, right: norm.right, sampleRate, turns, sourceKind: "MP4 → 45°/45° V-Groove" } };
+      return { svgText, audio: { left: norm.left, right: norm.right, sampleRate, turns, sourceKind: `MP4 → ${style}` } };
     }
 
     function applyMatrix(pt, m) {
@@ -461,15 +513,15 @@
       return [m.a * pt.x + m.c * pt.y + m.e, m.b * pt.x + m.d * pt.y + m.f];
     }
 
-    function parseSvgPaths(svgText) {
+    function parseSvgGeometry(svgText) {
       const doc = new DOMParser().parseFromString(svgText, "image/svg+xml");
       const svg = doc.querySelector("svg");
       if (!svg) return null;
+      const grooveAttr = svg.getAttribute("data-groove") || "";
       const svgRpm = parseFloat(svg.getAttribute("data-rpm") || "");
       const svgSr = parseInt(svg.getAttribute("data-sample-rate") || "", 10);
       const pcmSr = parseInt(svg.getAttribute("data-pcm-sr") || "", 10);
       const svgTurns = parseInt(svg.getAttribute("data-turns") || "", 10);
-      const isVGroove = svg.getAttribute("data-groove") === "vgroove-45-45";
       const pcmNode = svg.querySelector("metadata#vg-pcm");
       let embeddedPcm = null;
       if (pcmNode && pcmNode.textContent && pcmNode.textContent.trim().length > 16) {
@@ -484,6 +536,20 @@
       host.appendChild(svg); document.body.appendChild(host);
       const paths = [];
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      let circleCount = 0;
+
+      const pushTrack = (id, pts, len, isClosed, kind) => {
+        let pMinX = Infinity, pMinY = Infinity, pMaxX = -Infinity, pMaxY = -Infinity, sx = 0, sy = 0;
+        for (const [x, y] of pts) {
+          sx += x; sy += y;
+          pMinX = Math.min(pMinX, x); pMinY = Math.min(pMinY, y); pMaxX = Math.max(pMaxX, x); pMaxY = Math.max(pMaxY, y);
+          minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+        }
+        paths.push({
+          id, kind, len, isClosed, pts,
+          box: { minX: pMinX, minY: pMinY, maxX: pMaxX, maxY: pMaxY, w: pMaxX - pMinX, h: pMaxY - pMinY, cx: sx / pts.length, cy: sy / pts.length }
+        });
+      };
 
       for (const el of svg.querySelectorAll("path")) {
         const len = el.getTotalLength?.() || 0;
@@ -491,23 +557,36 @@
         let ctm = null; try { ctm = el.getCTM(); } catch {}
         const steps = Math.min(24000, Math.max(64, Math.ceil(len / 0.75)));
         const pts = [];
-        let pMinX = Infinity, pMinY = Infinity, pMaxX = -Infinity, pMaxY = -Infinity, sx = 0, sy = 0;
-        for (let i = 0; i <= steps; i++) {
-          const [x, y] = applyMatrix(el.getPointAtLength((i / steps) * len), ctm);
-          pts.push([x, y]); sx += x; sy += y;
-          pMinX = Math.min(pMinX, x); pMinY = Math.min(pMinY, y); pMaxX = Math.max(pMaxX, x); pMaxY = Math.max(pMaxY, y);
-          minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
-        }
+        for (let i = 0; i <= steps; i++) pts.push(applyMatrix(el.getPointAtLength((i / steps) * len), ctm));
         const gap = Math.hypot(pts[pts.length - 1][0] - pts[0][0], pts[pts.length - 1][1] - pts[0][1]);
-        paths.push({
-          id: (el.getAttribute("id") || "").toLowerCase(),
-          gap, len,
-          isClosed: gap < Math.max(pMaxX - pMinX, pMaxY - pMinY) * 0.03,
-          pts,
-          box: { minX: pMinX, minY: pMinY, maxX: pMaxX, maxY: pMaxY, w: pMaxX - pMinX, h: pMaxY - pMinY, cx: sx / pts.length, cy: sy / pts.length }
-        });
+        pushTrack((el.getAttribute("id") || "").toLowerCase(), pts, len, gap < Math.max(1, len * 0.02), "path");
       }
+
+      for (const el of svg.querySelectorAll("circle, ellipse")) {
+        const isEllipse = el.tagName.toLowerCase() === "ellipse";
+        const cx0 = parseFloat(el.getAttribute("cx") || "0");
+        const cy0 = parseFloat(el.getAttribute("cy") || "0");
+        const rx = isEllipse ? parseFloat(el.getAttribute("rx") || "0") : parseFloat(el.getAttribute("r") || "0");
+        const ry = isEllipse ? parseFloat(el.getAttribute("ry") || "0") : rx;
+        if (!Number.isFinite(rx) || rx <= 0 || !Number.isFinite(ry) || ry <= 0) continue;
+        let ctm = null; try { ctm = el.getCTM(); } catch {}
+        const [cx, cy] = applyMatrix({ x: cx0, y: cy0 }, ctm);
+        const sx = ctm ? Math.hypot(ctm.a, ctm.b) : 1;
+        const sy = ctm ? Math.hypot(ctm.c, ctm.d) : 1;
+        const rX = rx * (sx || 1), rY = ry * (sy || 1);
+        const segs = 128;
+        const pts = [];
+        for (let i = 0; i <= segs; i++) {
+          const th = (i / segs) * Math.PI * 2;
+          pts.push([cx + Math.cos(th) * rX, cy + Math.sin(th) * rY]);
+        }
+        const approxLen = Math.PI * (rX + rY);
+        pushTrack((el.getAttribute("id") || "").toLowerCase(), pts, approxLen, true, "circle");
+        circleCount++;
+      }
+
       document.body.removeChild(host);
+      const isCircles = grooveAttr === "concentric-rings" || (circleCount > 0 && paths.filter((p) => p.kind === "path").length === 0);
       return paths.length ? {
         paths,
         bounds: { minX, minY, maxX, maxY },
@@ -515,14 +594,14 @@
           rpm: Number.isFinite(svgRpm) && svgRpm > 0 ? svgRpm : BASE_RPM,
           sampleRate: Number.isFinite(svgSr) && svgSr > 0 ? svgSr : DEFAULT_SR,
           turns: Number.isFinite(svgTurns) && svgTurns > 0 ? svgTurns : null,
-          isVGroove,
+          isVGroove: grooveAttr === "vgroove-45-45",
+          isCircles,
           embeddedPcm
         }
       } : null;
     }
 
-    function detrendSpiralRadii(radii) {
-      // Linear least-squares trend removal so spiral slope doesn't mask audio
+    function detrendRadii(radii) {
       const n = radii.length;
       if (n < 4) return new Float64Array(n);
       let sx = 0, sy = 0, sxx = 0, sxy = 0;
@@ -564,24 +643,40 @@
         }
         dThetaSum += dTheta;
         radialDeltaSum += (radii[radii.length - 1] - radii[0]);
-        const isOpenSpiral = !g.isClosed && (rMax - rMin) > maxSpan * 0.12;
+        const isOpenSpiral = g.kind !== "circle" && !g.isClosed && (rMax - rMin) > maxSpan * 0.12;
         if (isOpenSpiral) openSpiralVotes++;
-        totalTurns += Math.max(0.25, Math.abs(dTheta) / (Math.PI * 2));
-        return { ...g, radii, meanR, rMin, rMax, modArc: detrendSpiralRadii(radii), isOpenSpiral };
+        totalTurns += g.kind === "circle" ? 1 : Math.max(0.25, Math.abs(dTheta) / (Math.PI * 2));
+        return { ...g, radii, meanR, rMin, rMax, modArc: detrendRadii(radii), isOpenSpiral };
       });
 
       tracks.sort((a, b) => b.meanR - a.meanR);
       const winding = Math.sign(dThetaSum) || 1;
       const radial = radialDeltaSum <= 0 ? "out-in" : "in-out";
-      const ordered = radial === "out-in" ? tracks : [...tracks].reverse();
-      const totalArc = ordered.reduce((s, t) => s + t.modArc.length, 0);
-      const wave = new Float64Array(totalArc);
-      let off = 0;
-      for (const t of ordered) { wave.set(t.modArc, off); off += t.modArc.length; }
+
+      let wave;
+      if (tracks.length && tracks.every((t) => t.kind === "circle")) {
+        // Concentric-circle radial spacing modulation across ordered rings
+        const ringWave = new Float64Array(tracks.length);
+        let meanGap = 0;
+        for (let i = 0; i < tracks.length; i++) {
+          const nextR = i + 1 < tracks.length ? tracks[i + 1].meanR : tracks[i].meanR;
+          ringWave[i] = tracks[i].meanR - nextR;
+          meanGap += ringWave[i];
+        }
+        meanGap /= Math.max(1, tracks.length);
+        for (let i = 0; i < ringWave.length; i++) ringWave[i] -= meanGap;
+        wave = ringWave;
+      } else {
+        const ordered = radial === "out-in" ? tracks : [...tracks].reverse();
+        const totalArc = ordered.reduce((s, t) => s + t.modArc.length, 0);
+        wave = new Float64Array(totalArc);
+        let off = 0;
+        for (const t of ordered) { wave.set(t.modArc, off); off += t.modArc.length; }
+      }
 
       return {
         label, cx, cy, tracks, wave, hasOpenSpiral: openSpiralVotes > 0, winding, radial,
-        turns: Math.max(1, openSpiralVotes > 0 ? totalTurns : 1),
+        turns: Math.max(1, openSpiralVotes > 0 ? totalTurns : tracks.length || 1),
         totalArcLen: tracks.reduce((s, t) => s + t.len, 0)
       };
     }
@@ -603,21 +698,18 @@
       const dur = audioBufferData.left.length / audioBufferData.sampleRate;
       statusEl.textContent =
         `Source: ${currentName} (${audioBufferData.sourceKind})\n` +
-        `SR: ${audioBufferData.sampleRate} Hz | Duration: ${dur.toFixed(2)}s | Turns: ${audioBufferData.turns}\n` +
-        `Winding: ${detectedMeta.winding > 0 ? "CCW" : "CW"} | Radial: ${detectedMeta.radial} | Monitor: ${monitorSelect.value}\n` +
+        `Geometry: ${detectedMeta.isCircles ? "concentric circles" : (detectedMeta.isVGroove ? "45°/45° V-groove" : "spiral")} | SR: ${audioBufferData.sampleRate} Hz | Len: ${dur.toFixed(2)}s\n` +
+        `Winding: ${detectedMeta.winding > 0 ? "CCW" : "CW"} | Monitor: ${monitorSelect.value} | Reverse: ${reversePlay}\n` +
         `Engine: ${engine} | Speed: ${reversePlay ? "−" : ""}${getMultiplier()}× (${getRpm().toFixed(3)} RPM)`;
     }
 
     function rebuildFromSvg(keepDecodedAudio = null) {
       if (!lastSvgText) return;
-      const parsed = parseSvgPaths(lastSvgText);
-      if (!parsed) { statusEl.textContent = "No valid <path> elements found."; return; }
+      const parsed = parseSvgGeometry(lastSvgText);
+      if (!parsed) { statusEl.textContent = "No valid <path> or <circle> elements found."; return; }
 
-      const wallOuter = parsed.paths.filter((p) => p.id.includes("wall_outer"));
-      const wallInner = parsed.paths.filter((p) => p.id.includes("wall_inner"));
       const leftPaths = parsed.paths.filter((p) => p.id.includes("left"));
       const rightPaths = parsed.paths.filter((p) => p.id.includes("right"));
-
       let lGroup = leftPaths, rGroup = rightPaths;
       if (!lGroup.length || !rGroup.length) {
         const midX = (parsed.bounds.minX + parsed.bounds.maxX) * 0.5;
@@ -630,7 +722,7 @@
       const winding = ((left.winding + right.winding) >= 0) ? 1 : -1;
       const radial = left.totalArcLen >= right.totalArcLen ? left.radial : right.radial;
       const unifiedTurns = Math.max(1, parsed.meta.turns || Math.round(Math.max(left.turns, right.turns)));
-      detectedMeta = { winding, radial, isVGroove: parsed.meta.isVGroove || (wallOuter.length > 0 && wallInner.length > 0) };
+      detectedMeta = { winding, radial, isVGroove: parsed.meta.isVGroove, isCircles: parsed.meta.isCircles };
 
       let rawL, rawR, sampleRate, sourceKind;
       const mode = svgAudioMode.value;
@@ -643,32 +735,16 @@
         const norm = normalizeStereo(parsed.meta.embeddedPcm.left, parsed.meta.embeddedPcm.right);
         rawL = norm.left; rawR = norm.right;
         sampleRate = parsed.meta.embeddedPcm.sampleRate;
-        sourceKind = "SVG embedded V-groove PCM";
+        sourceKind = parsed.meta.isCircles ? "Concentric-circle SVG embedded PCM" : "SVG embedded V-groove PCM";
       } else {
         sampleRate = DEFAULT_SR;
         const durSec = Math.max(2, (60 / (parsed.meta.rpm || BASE_RPM)) * unifiedTurns);
         const total = Math.round(durSec * sampleRate);
-
-        if (wallOuter.length && wallInner.length) {
-          const outerD = analyzeDisc(wallOuter, "Outer");
-          const innerD = analyzeDisc(wallInner, "Inner");
-          const lat = resampleLinear(left.wave.length >= right.wave.length ? left.wave : right.wave, total);
-          const outW = resampleLinear(outerD.wave, total);
-          const inW = resampleLinear(innerD.wave, total);
-          rawL = new Float32Array(total); rawR = new Float32Array(total);
-          for (let i = 0; i < total; i++) {
-            const diff = (outW[i] - inW[i]) * COS_45;
-            rawL[i] = lat[i] + diff;
-            rawR[i] = lat[i] - diff;
-          }
-          sourceKind = "SVG 45°/45° V-wall geometry";
-        } else {
-          rawL = resampleLinear(left.wave, total);
-          rawR = resampleLinear(right.wave, total);
-          sourceKind = "SVG spiral path geometry";
-        }
+        rawL = resampleLinear(left.wave, total);
+        rawR = resampleLinear(right.wave, total);
         const norm = normalizeStereo(rawL, rawR);
         rawL = norm.left; rawR = norm.right;
+        sourceKind = parsed.meta.isCircles ? "Concentric-circle geometry" : "Spiral/wall geometry";
       }
 
       const routed = getRoutedStereo(rawL, rawR);
@@ -694,14 +770,16 @@
       const turns = Math.max(4, Math.min(250, parseInt(turnsInput.value, 10) || audioBufferData.turns || 48));
       const depth = Math.max(0.5, Math.min(12, parseFloat(depthInput.value) || 3.2));
       const vGap = Math.max(1, Math.min(16, parseFloat(vGapInput.value) || 5.5));
+      const style = svgStyleSelect.value;
       const svgText = encodeUnifiedVGrooveSvg(
         audioBufferData.rawL, audioBufferData.rawR, audioBufferData.sampleRate,
-        turns, depth, vGap, svgStyleSelect.value
+        turns, depth, vGap, style
       );
       lastSvgText = svgText;
+      const suffix = style === "circles" ? "rings" : "vgroove";
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([svgText], { type: "image/svg+xml;charset=utf-8" }));
-      a.download = `${currentName || "spiral"}_vgroove_33rpm.svg`;
+      a.download = `${currentName || "record"}_${suffix}_33rpm.svg`;
       a.click();
     }
 
@@ -727,7 +805,7 @@
       }
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([ab], { type: "audio/wav" }));
-      a.download = `${currentName || "song"}_vgroove_${getMultiplier()}x.wav`;
+      a.download = `${currentName || "song"}_${getMultiplier()}x.wav`;
       a.click();
     }
 
@@ -816,15 +894,15 @@
         const drawTracks = (tracks, color, alpha, width) => {
           pathCtx.save(); pathCtx.globalAlpha = alpha; pathCtx.lineWidth = width;
           for (const t of tracks) {
-            pathCtx.strokeStyle = t.id.includes("wall_inner") ? "#d97706" : color;
+            pathCtx.strokeStyle = t.id.includes("wall_inner") ? "#d97706" : (t.kind === "circle" ? color : color);
             pathCtx.beginPath();
             t.pts.forEach(([x, y], i) => { const px = x * scale + ox, py = y * scale + oy; i ? pathCtx.lineTo(px, py) : pathCtx.moveTo(px, py); });
             pathCtx.stroke();
           }
           pathCtx.restore();
         };
-        drawTracks(model.left.tracks, "#10b981", 0.9, 1.8);
-        drawTracks(model.right.tracks, "#3b82f6", 0.9, 1.8);
+        drawTracks(model.left.tracks, "#10b981", 0.85, 1.4);
+        drawTracks(model.right.tracks, "#3b82f6", 0.85, 1.4);
         const angle = getVisualAngle();
         for (const [disc, col] of [[model.left, "#059669"], [model.right, "#2563eb"]]) {
           const cx = disc.cx * scale + ox, cy = disc.cy * scale + oy;
@@ -859,7 +937,7 @@
       syncSpeedUI(1);
       if (file.name.toLowerCase().endsWith(".mp4") || file.type.startsWith("video/")) {
         lastMp4File = file;
-        statusEl.textContent = `Encoding ${file.name} into unified 45°/45° V-Groove SVG...`;
+        statusEl.textContent = `Encoding ${file.name} into ${svgStyleSelect.value} SVG...`;
         const res = await mp4FileToVGrooveSvgAndAudio(file);
         lastSvgText = res.svgText; decodedMp4Cache = res.audio;
         rebuildFromSvg(decodedMp4Cache);
