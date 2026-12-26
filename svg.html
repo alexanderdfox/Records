@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SVG Path &amp; MP4 Spiral Record Player (Any Speed)</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #171a21;
+      --ink: #e8ecf3;
+      --muted: #9aa4b2;
+      --accent: #6ee7b7;
+      --accent2: #60a5fa;
+      --border: #2a303c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      padding: 24px;
+    }
+    .wrap { max-width: 1220px; margin: 0 auto; display: grid; gap: 16px; }
+    h1 { margin: 0; font-size: 1.3rem; font-weight: 650; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    button, label.btn {
+      background: #232834;
+      color: var(--ink);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.88rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #07130e;
+      border-color: transparent;
+      font-weight: 650;
+    }
+    button.active {
+      outline: 2px solid var(--accent2);
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    input[type="file"] { display: none; }
+    .field {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+    select, input[type="number"] {
+      background: #232834;
+      color: var(--ink);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 0.85rem;
+    }
+    .speed-bar {
+      display: grid;
+      grid-template-columns: 150px 1fr 240px;
+      gap: 12px;
+      align-items: center;
+      margin-top: 12px;
+    }
+    @media (max-width: 760px) { .speed-bar { grid-template-columns: 1fr; } }
+    .grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    canvas { width: 100%; height: auto; border-radius: 10px; display: block; }
+    #pathCanvas { background: #fff; }
+    #scopeCanvas { height: 130px; background: #0b0d11; border: 1px solid var(--border); }
+    .status {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      color: var(--muted);
+      white-space: pre-wrap;
+      line-height: 1.45;
+    }
+    .drop {
+      border: 1.5px dashed #3b4456;
+      border-radius: 10px;
+      padding: 10px 14px;
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+    .drop.drag { border-color: var(--accent); color: var(--ink); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div>
+      <h1>SVG Path &amp; MP4 Spiral Record Player</h1>
+      <div class="sub">
+        Auto-locks to 33 1/3 RPM (1.00x) for intended song playback, with unrestricted any-speed live &amp; exported rate control.
+      </div>
+    </div>
+
+    <div class="panel controls">
+      <button id="playBtn" class="primary" disabled>Play</button>
+      <button id="stopBtn" disabled>Stop</button>
+      <button id="revBtn" type="button">Reverse: OFF</button>
+      <button id="svgBtn" disabled>Export SVG</button>
+      <button id="wavBtn" disabled>Export Stereo WAV</button>
+
+      <label class="btn">Load SVG <input id="svgInput" type="file" accept=".svg,image/svg+xml" /></label>
+      <label class="btn">Load MP4 → Spiral <input id="mp4Input" type="file" accept="video/mp4,.mp4,video/*" /></label>
+
+      <label class="field">
+        Clock
+        <select id="speedModeSelect">
+          <option value="intended" selected>Auto (Intended 33 1/3)</option>
+          <option value="any">Any Speed</option>
+        </select>
+      </label>
+
+      <label class="field">
+        Spiral Turns
+        <input id="turnsInput" type="number" min="4" max="250" step="1" value="48" style="width:74px;" />
+      </label>
+
+      <label class="field">
+        Mod Depth
+        <input id="depthInput" type="number" min="0.5" max="12" step="0.5" value="3.5" style="width:70px;" />
+      </label>
+
+      <label class="field">
+        Track
+        <select id="modeSelect">
+          <option value="auto">Auto (Spiral=unwrap, Rings=loop)</option>
+          <option value="spiral">Continuous Spiral Unwrap</option>
+          <option value="loop">Closed Ring Loop</option>
+        </select>
+      </label>
+
+      <label class="field">
+        Path
+        <select id="pickSelect">
+          <option value="all">All Groove Paths (Mean)</option>
+          <option value="outer">Outermost Path</option>
+          <option value="mid">Middle Path</option>
+          <option value="inner">Innermost Path</option>
+        </select>
+      </label>
+
+      <label class="field">
+        Dir
+        <select id="dirSelect">
+          <option value="1">CCW (+θ)</option>
+          <option value="-1">CW (−θ)</option>
+        </select>
+      </label>
+
+      <label class="field">
+        Gain
+        <input id="gainSlider" type="range" min="0" max="1.5" step="0.02" value="0.8" />
+      </label>
+    </div>
+
+    <div class="panel">
+      <div class="controls">
+        <button type="button" id="intendedBtn" class="primary">Intended (33 1/3)</button>
+        <button type="button" class="preset" data-mult="0.0001">0.0001x</button>
+        <button type="button" class="preset" data-mult="0.25">0.25x</button>
+        <button type="button" class="preset" data-mult="0.5">0.5x</button>
+        <button type="button" class="preset" data-mult="1">1x</button>
+        <button type="button" class="preset" data-mult="1.35">1.35x</button>
+        <button type="button" class="preset" data-mult="2">2x</button>
+        <button type="button" class="preset" data-mult="100">100x</button>
+        <button type="button" class="preset" data-mult="1000000">1e6x</button>
+      </div>
+      <div class="speed-bar">
+        <label class="field">
+          Speed (×)
+          <input id="multInput" type="number" step="any" min="0" value="1" style="width:105px;" />
+        </label>
+        <input id="logSlider" type="range" min="-6" max="9" step="0.01" value="0" />
+        <div id="speedBadge" class="status" style="text-align:right;">1.000x (33.333 RPM)</div>
+      </div>
+    </div>
+
+    <div id="dropZone" class="drop">
+      Drop an <code>.svg</code> or <code>.mp4</code> file here. Uses native <code>playbackRate</code> in-range and a phase accumulator outside browser limits.
+    </div>
+
+    <div class="grid">
+      <div class="panel"><canvas id="pathCanvas" width="1100" height="540"></canvas></div>
+      <div class="panel" style="display:grid;gap:10px;">
+        <canvas id="scopeCanvas" width="640" height="150"></canvas>
+        <div id="status" class="status">Load an SVG or MP4 to begin.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const BASE_RPM = 100 / 3;
+    const DEFAULT_SR = 44100;
+    const BINS_PER_REV = 2048;
+
+    const $ = (id) => document.getElementById(id);
+    const playBtn = $("playBtn"), stopBtn = $("stopBtn"), revBtn = $("revBtn"), svgBtn = $("svgBtn"), wavBtn = $("wavBtn");
+    const svgInput = $("svgInput"), mp4Input = $("mp4Input"), speedModeSelect = $("speedModeSelect");
+    const turnsInput = $("turnsInput"), depthInput = $("depthInput");
+    const modeSelect = $("modeSelect"), pickSelect = $("pickSelect"), dirSelect = $("dirSelect");
+    const gainSlider = $("gainSlider"), multInput = $("multInput"), logSlider = $("logSlider"), speedBadge = $("speedBadge");
+    const dropZone = $("dropZone"), pathCanvas = $("pathCanvas"), scopeCanvas = $("scopeCanvas"), statusEl = $("status");
+
+    const pathCtx = pathCanvas.getContext("2d");
+    const scopeCtx = scopeCanvas.getContext("2d");
+
+    let audioCtx = null, sourceNode = null, procNode = null, gainNode = null, isPlaying = false;
+    let reversePlay = false;
+    let browserRateMin = 1e-6, browserRateMax = 1024;
+    let playStartCtxTime = 0, playStartSamplePos = 0;
+    let accumSamplePos = 0, lastFrameTime = 0;
+    let currentName = "", lastSvgText = null, lastMp4File = null, decodedMp4Cache = null;
+    let model = null, audioBufferData = null;
+
+    const getMultiplier = () => {
+      const v = parseFloat(multInput.value);
+      return Number.isFinite(v) && v >= 0 ? v : 1;
+    };
+    const getSignedRate = () => getMultiplier() * (reversePlay ? -1 : 1);
+    const getRpm = () => getMultiplier() * BASE_RPM;
+    const getRevSec = () => 60 / Math.max(1e-12, getRpm());
+
+    function probeBrowserRateLimits(ctx) {
+      try {
+        const t = ctx.createBufferSource();
+        if (Number.isFinite(t.playbackRate.minValue) && t.playbackRate.minValue > 0) browserRateMin = t.playbackRate.minValue;
+        if (Number.isFinite(t.playbackRate.maxValue) && t.playbackRate.maxValue > browserRateMin) browserRateMax = t.playbackRate.maxValue;
+      } catch {}
+    }
+
+    function usesNativeBufferNode() {
+      const m = getMultiplier();
+      return m > 0 && m >= browserRateMin && m <= browserRateMax;
+    }
+
+    function syncSpeedUI(mult) {
+      multInput.value = mult === 0 ? "0" : (mult >= 1e6 || mult < 1e-3 ? mult.toExponential(4) : String(Number(mult.toFixed(6))));
+      logSlider.value = mult > 0 ? Math.min(9, Math.max(-6, Math.log10(mult))) : -6;
+      const rpm = mult * BASE_RPM;
+      const fmtMult = mult >= 1e6 || mult < 1e-3 ? mult.toExponential(2) : mult.toFixed(3);
+      const fmtRpm = rpm >= 1e6 || rpm < 1e-3 ? rpm.toExponential(2) : rpm.toFixed(3);
+      speedBadge.textContent = `${reversePlay ? "−" : ""}${fmtMult}× (${fmtRpm} RPM)`;
+    }
+
+    function buildSpiralPathD(cx, cy, samples, turns, rOuter, rInner, modDepth, dir) {
+      const totalPts = Math.max(128, Math.min(24000, turns * 128));
+      const parts = [];
+      for (let i = 0; i <= totalPts; i++) {
+        const u = i / totalPts;
+        const theta = u * turns * Math.PI * 2 * dir;
+        const baseR = rOuter + (rInner - rOuter) * u;
+        const sIdx = Math.min(samples.length - 1, Math.floor(u * samples.length));
+        const r = baseR + samples[sIdx] * modDepth;
+        const x = cx + Math.cos(theta) * r;
+        const y = cy + Math.sin(theta) * r;
+        parts.push(`${i === 0 ? "M" : "L"}${x.toFixed(2)},${y.toFixed(2)}`);
+      }
+      return parts.join(" ");
+    }
+
+    function normalizeStereo(left, right) {
+      const n = Math.min(left.length, right.length);
+      const L = new Float32Array(n), R = new Float32Array(n);
+      let peak = 1e-9;
+      for (let i = 0; i < n; i++) { L[i] = left[i]; R[i] = right[i]; peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i])); }
+      const gain = peak > 0.95 ? 0.95 / peak : 1;
+      if (gain !== 1) for (let i = 0; i < n; i++) { L[i] *= gain; R[i] *= gain; }
+      return { left: L, right: R };
+    }
+
+    async function mp4FileToSpiralSvgAndAudio(file) {
+      const turns = Math.max(4, Math.min(250, parseInt(turnsInput.value, 10) || 48));
+      const depth = Math.max(0.5, Math.min(12, parseFloat(depthInput.value) || 3.5));
+      const decodeCtx = new (window.AudioContext || window.webkitAudioContext)();
+      let leftRaw, rightRaw, sampleRate = DEFAULT_SR, durationSec = 0;
+      try {
+        const arrBuf = await file.arrayBuffer();
+        const decoded = await decodeCtx.decodeAudioData(arrBuf);
+        sampleRate = decoded.sampleRate || DEFAULT_SR;
+        durationSec = decoded.duration || (decoded.length / sampleRate);
+        leftRaw = decoded.getChannelData(0);
+        rightRaw = decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : decoded.getChannelData(0);
+      } catch {
+        const video = document.createElement("video");
+        video.muted = true;
+        video.src = URL.createObjectURL(file);
+        await new Promise((res, rej) => { video.onloadedmetadata = res; video.onerror = rej; });
+        durationSec = Math.max(0.1, video.duration || 1);
+        sampleRate = DEFAULT_SR;
+        const c = document.createElement("canvas"); c.width = 64; c.height = 36;
+        const ctx = c.getContext("2d");
+        const frames = Math.min(4096, Math.max(256, Math.round(durationSec * 30)));
+        const lFrames = new Float32Array(frames), rFrames = new Float32Array(frames);
+        for (let i = 0; i < frames; i++) {
+          video.currentTime = (i / frames) * durationSec;
+          await new Promise((res) => { video.onseeked = res; });
+          ctx.drawImage(video, 0, 0, c.width, c.height);
+          const d = ctx.getImageData(0, 0, c.width, c.height).data;
+          let lSum = 0, rSum = 0;
+          for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+            const lum = (d[(y * c.width + x) * 4] - 128) / 128;
+            if (x < c.width / 2) lSum += lum; else rSum += lum;
+          }
+          lFrames[i] = lSum / (c.width * c.height * 0.5);
+          rFrames[i] = rSum / (c.width * c.height * 0.5);
+        }
+        URL.revokeObjectURL(video.src);
+        const totalSamples = Math.round(durationSec * sampleRate);
+        leftRaw = new Float32Array(totalSamples); rightRaw = new Float32Array(totalSamples);
+        for (let i = 0; i < totalSamples; i++) {
+          const pos = (i / totalSamples) * (frames - 1);
+          const i0 = Math.floor(pos), i1 = Math.min(frames - 1, i0 + 1), f = pos - i0;
+          leftRaw[i] = lFrames[i0] * (1 - f) + lFrames[i1] * f;
+          rightRaw[i] = rFrames[i0] * (1 - f) + rFrames[i1] * f;
+        }
+      } finally {
+        try { await decodeCtx.close(); } catch {}
+      }
+
+      const norm = normalizeStereo(leftRaw, rightRaw);
+      const pathPts = turns * 256;
+      const downsamplePeak = (arr, outLen) => {
+        const out = new Float32Array(outLen), step = arr.length / outLen;
+        for (let i = 0; i < outLen; i++) {
+          const start = Math.floor(i * step), end = Math.min(arr.length, Math.max(start + 1, Math.floor((i + 1) * step)));
+          let maxAbs = 0, signVal = 0;
+          for (let j = start; j < end; j++) { const v = arr[j]; if (Math.abs(v) >= maxAbs) { maxAbs = Math.abs(v); signVal = v; } }
+          out[i] = signVal;
+        }
+        return out;
+      };
+      const dir = parseInt(dirSelect.value, 10) || 1;
+      const dL = buildSpiralPathD(300, 300, downsamplePeak(norm.left, pathPts), turns, 265, 95, depth, dir);
+      const dR = buildSpiralPathD(900, 300, downsamplePeak(norm.right, pathPts), turns, 265, 95, depth, dir);
+      const svgText = [
+        `<?xml version="1.0" encoding="UTF-8"?>`,
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600" data-rpm="33.333333" data-sample-rate="${sampleRate}" data-samples="${norm.left.length}">`,
+        `  <rect width="100%" height="100%" fill="#ffffff"/>`,
+        `  <path id="spiral_left" d="${dL}" fill="none" stroke="#000000" stroke-width="1.1"/>`,
+        `  <circle cx="300" cy="300" r="6" fill="#000000"/>`,
+        `  <path id="spiral_right" d="${dR}" fill="none" stroke="#000000" stroke-width="1.1"/>`,
+        `  <circle cx="900" cy="300" r="6" fill="#000000"/>`,
+        `</svg>`
+      ].join("\n");
+      return { svgText, audio: { left: norm.left, right: norm.right, sampleRate, turns, sourceKind: "MP4 decoded stereo" } };
+    }
+
+    function applyMatrix(pt, m) {
+      if (!m) return [pt.x, pt.y];
+      return [m.a * pt.x + m.c * pt.y + m.e, m.b * pt.x + m.d * pt.y + m.f];
+    }
+
+    function parseSvgPaths(svgText) {
+      const doc = new DOMParser().parseFromString(svgText, "image/svg+xml");
+      const svg = doc.querySelector("svg");
+      if (!svg) return null;
+      const host = document.createElement("div");
+      host.style.cssText = "position:fixed;left:-99999px;top:-99999px;width:1200px;height:600px;";
+      host.appendChild(svg); document.body.appendChild(host);
+      const paths = [];
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const el of svg.querySelectorAll("path")) {
+        const len = el.getTotalLength?.() || 0;
+        if (!Number.isFinite(len) || len <= 0) continue;
+        let ctm = null; try { ctm = el.getCTM(); } catch {}
+        const steps = Math.min(8000, Math.max(24, Math.ceil(len / 1.5)));
+        const pts = [];
+        let pMinX = Infinity, pMinY = Infinity, pMaxX = -Infinity, pMaxY = -Infinity, sx = 0, sy = 0;
+        for (let i = 0; i <= steps; i++) {
+          const [x, y] = applyMatrix(el.getPointAtLength((i / steps) * len), ctm);
+          pts.push([x, y]); sx += x; sy += y;
+          pMinX = Math.min(pMinX, x); pMinY = Math.min(pMinY, y); pMaxX = Math.max(pMaxX, x); pMaxY = Math.max(pMaxY, y);
+          minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+        }
+        const gap = Math.hypot(pts[pts.length - 1][0] - pts[0][0], pts[pts.length - 1][1] - pts[0][1]);
+        paths.push({ gap, isClosed: gap < Math.max(pMaxX - pMinX, pMaxY - pMinY) * 0.03, pts, box: { minX: pMinX, minY: pMinY, maxX: pMaxX, maxY: pMaxY, w: pMaxX - pMinX, h: pMaxY - pMinY, cx: sx / pts.length, cy: sy / pts.length } });
+      }
+      document.body.removeChild(host);
+      return paths.length ? { paths, bounds: { minX, minY, maxX, maxY } } : null;
+    }
+
+    function clusterLeftRight(paths) {
+      let c1 = Infinity, c2 = -Infinity;
+      for (const p of paths) { c1 = Math.min(c1, p.box.cx); c2 = Math.max(c2, p.box.cx); }
+      for (let i = 0; i < 12; i++) {
+        let s1 = 0, n1 = 0, s2 = 0, n2 = 0;
+        for (const p of paths) { if (Math.abs(p.box.cx - c1) <= Math.abs(p.box.cx - c2)) { s1 += p.box.cx; n1++; } else { s2 += p.box.cx; n2++; } }
+        if (n1) c1 = s1 / n1; if (n2) c2 = s2 / n2;
+      }
+      const [lc, rc] = c1 <= c2 ? [c1, c2] : [c2, c1];
+      const left = [], right = [];
+      for (const p of paths) (Math.abs(p.box.cx - lc) <= Math.abs(p.box.cx - rc) ? left : right).push(p);
+      return [left, right];
+    }
+
+    function buildDiscFromPaths(paths, dir) {
+      const maxSpan = Math.max(...paths.map((p) => Math.max(p.box.w, p.box.h)));
+      const spindleDots = paths.filter((p) => Math.max(p.box.w, p.box.h) < maxSpan * 0.08);
+      const grooves = paths.filter((p) => Math.max(p.box.w, p.box.h) >= maxSpan * 0.08);
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const g of grooves) { minX = Math.min(minX, g.box.minX); minY = Math.min(minY, g.box.minY); maxX = Math.max(maxX, g.box.maxX); maxY = Math.max(maxY, g.box.maxY); }
+      let cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+      if (spindleDots.length) {
+        spindleDots.sort((a, b) => Math.hypot(a.box.cx - cx, a.box.cy - cy) - Math.hypot(b.box.cx - cx, b.box.cy - cy));
+        if (Math.hypot(spindleDots[0].box.cx - cx, spindleDots[0].box.cy - cy) < maxSpan * 0.12) { cx = spindleDots[0].box.cx; cy = spindleDots[0].box.cy; }
+      }
+      const tracks = grooves.map((g) => {
+        const bins = new Float64Array(BINS_PER_REV), counts = new Uint16Array(BINS_PER_REV);
+        let rSum = 0, rMin = Infinity, rMax = -Infinity;
+        for (const [x, y] of g.pts) {
+          const r = Math.hypot(x - cx, y - cy); rSum += r; rMin = Math.min(rMin, r); rMax = Math.max(rMax, r);
+          let theta = (Math.atan2(y - cy, x - cx) * dir) % (Math.PI * 2);
+          if (theta < 0) theta += Math.PI * 2;
+          const idx = Math.min(BINS_PER_REV - 1, Math.floor((theta / (Math.PI * 2)) * BINS_PER_REV));
+          bins[idx] += r; counts[idx]++;
+        }
+        const radii = new Float64Array(BINS_PER_REV); let prev = rSum / g.pts.length;
+        for (let i = 0; i < BINS_PER_REV; i++) radii[i] = counts[i] ? (prev = bins[i] / counts[i]) : prev;
+        const mod = new Float64Array(BINS_PER_REV);
+        for (let i = 0; i < BINS_PER_REV; i++) {
+          const lo = Math.max(0, i - 16), hi = Math.min(BINS_PER_REV - 1, i + 16);
+          let s = 0; for (let k = lo; k <= hi; k++) s += radii[k];
+          mod[i] = radii[i] - s / (hi - lo + 1);
+        }
+        return { ...g, meanR: rSum / g.pts.length, rMin, rMax, mod };
+      });
+      tracks.sort((a, b) => b.meanR - a.meanR);
+      const hasOpenSpiral = tracks.some((t) => !t.isClosed && (t.rMax - t.rMin) > maxSpan * 0.12);
+      const unwrapped = new Float64Array(tracks.length * BINS_PER_REV);
+      tracks.forEach((t, i) => unwrapped.set(t.mod, i * BINS_PER_REV));
+      return { cx, cy, spindleCount: spindleDots.length, tracks, unwrapped, hasOpenSpiral };
+    }
+
+    function selectSource(disc, useSpiral, pick) {
+      if (useSpiral && disc.unwrapped.length) return { arr: disc.unwrapped, turns: Math.max(1, disc.tracks.length), used: disc.tracks };
+      const t = disc.tracks;
+      if (!t.length) return { arr: new Float32Array(BINS_PER_REV), turns: 1, used: [] };
+      if (pick === "outer") return { arr: t[0].mod, turns: 1, used: [t[0]] };
+      if (pick === "inner") return { arr: t[t.length - 1].mod, turns: 1, used: [t[t.length - 1]] };
+      if (pick === "mid") { const m = t[Math.floor(t.length / 2)]; return { arr: m.mod, turns: 1, used: [m] }; }
+      const mean = new Float64Array(BINS_PER_REV);
+      for (const tr of t) for (let i = 0; i < BINS_PER_REV; i++) mean[i] += tr.mod[i] / t.length;
+      return { arr: mean, turns: 1, used: t };
+    }
+
+    function sampleNorm(arr, u) {
+      const n = arr.length, pos = (((u % 1) + 1) % 1) * n, i0 = Math.floor(pos) % n, i1 = (i0 + 1) % n;
+      return arr[i0] * (1 - (pos - Math.floor(pos))) + arr[i1] * (pos - Math.floor(pos));
+    }
+
+    function updateStatus() {
+      if (!model || !audioBufferData) return;
+      const engine = !isPlaying ? "stopped" : (usesNativeBufferNode() ? "Web Audio playbackRate" : "Phase accumulator (out-of-range)");
+      statusEl.textContent =
+        `Source: ${currentName} (${audioBufferData.sourceKind})\n` +
+        `Engine: ${engine} | Speed: ${reversePlay ? "−" : ""}${getMultiplier()}× (${getRpm().toFixed(3)} RPM)\n` +
+        `Browser playbackRate window: [${browserRateMin.toExponential(1)} .. ${browserRateMax}]`;
+    }
+
+    function rebuildFromSvg(keepDecodedAudio = null) {
+      if (!lastSvgText) return;
+      const parsed = parseSvgPaths(lastSvgText);
+      if (!parsed) { statusEl.textContent = "No valid <path> elements found."; return; }
+      const [leftPaths, rightPaths] = clusterLeftRight(parsed.paths);
+      const dir = parseInt(dirSelect.value, 10) || 1;
+      const left = buildDiscFromPaths(leftPaths, dir), right = buildDiscFromPaths(rightPaths, dir);
+      const detectedSpiral = left.hasOpenSpiral || right.hasOpenSpiral;
+      const useSpiral = modeSelect.value === "auto" ? detectedSpiral : modeSelect.value === "spiral";
+      const L = selectSource(left, useSpiral, pickSelect.value), R = selectSource(right, useSpiral, pickSelect.value);
+      const turns = Math.max(L.turns, R.turns);
+
+      if (keepDecodedAudio) {
+        audioBufferData = { ...keepDecodedAudio, turns };
+      } else {
+        const total = Math.round((60 / BASE_RPM) * DEFAULT_SR) * turns;
+        const leftAudio = new Float32Array(total), rightAudio = new Float32Array(total);
+        for (let i = 0; i < total; i++) { const u = i / total; leftAudio[i] = sampleNorm(L.arr, u); rightAudio[i] = sampleNorm(R.arr, u); }
+        const norm = normalizeStereo(leftAudio, rightAudio);
+        audioBufferData = { left: norm.left, right: norm.right, sampleRate: DEFAULT_SR, turns, sourceKind: "SVG path geometry" };
+      }
+
+      model = { bounds: parsed.bounds, pathCount: parsed.paths.length, left, right, L, R, useSpiral, detectedSpiral };
+      playBtn.disabled = false; svgBtn.disabled = false; wavBtn.disabled = false;
+      updateStatus();
+      if (isPlaying) startAudio();
+    }
+
+    function exportSvg() {
+      if (!lastSvgText) return;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([lastSvgText], { type: "image/svg+xml;charset=utf-8" }));
+      a.download = `${currentName || "spiral"}_33rpm.svg`;
+      a.click();
+    }
+
+    function exportWav() {
+      if (!audioBufferData) return;
+      const { left, right, sampleRate } = audioBufferData;
+      const rate = Math.max(1e-6, getMultiplier());
+      const outLen = Math.min(sampleRate * 30, Math.max(1, Math.round(left.length / rate)));
+      const ab = new ArrayBuffer(44 + outLen * 4), v = new DataView(ab);
+      const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+      str(0, "RIFF"); v.setUint32(4, 36 + outLen * 4, true); str(8, "WAVE");
+      str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true);
+      v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * 4, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true);
+      str(36, "data"); v.setUint32(40, outLen * 4, true);
+      let off = 44;
+      for (let i = 0; i < outLen; i++) {
+        const rawPos = reversePlay ? (left.length - 1 - ((i * rate) % left.length)) : ((i * rate) % left.length);
+        const i0 = Math.floor(rawPos) % left.length, i1 = (i0 + 1) % left.length, f = rawPos - Math.floor(rawPos);
+        const l = left[i0] * (1 - f) + left[i1] * f, r = right[i0] * (1 - f) + right[i1] * f;
+        v.setInt16(off, Math.max(-1, Math.min(1, l)) * 0x7fff, true);
+        v.setInt16(off + 2, Math.max(-1, Math.min(1, r)) * 0x7fff, true);
+        off += 4;
+      }
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([ab], { type: "audio/wav" }));
+      a.download = `${currentName || "song"}_${getMultiplier()}x.wav`;
+      a.click();
+    }
+
+    function teardownNodes() {
+      if (sourceNode) { try { sourceNode.stop(); } catch {} sourceNode.disconnect(); sourceNode = null; }
+      if (procNode) { try { procNode.disconnect(); } catch {} procNode = null; }
+    }
+
+    function stopAudio() {
+      teardownNodes();
+      isPlaying = false; playBtn.textContent = "Play"; stopBtn.disabled = true;
+      updateStatus();
+    }
+
+    function startAudio() {
+      if (!audioBufferData) return;
+      teardownNodes();
+      const { left, right, sampleRate } = audioBufferData;
+      if (!audioCtx || audioCtx.sampleRate !== sampleRate) {
+        if (audioCtx) { try { audioCtx.close(); } catch {} }
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate });
+        probeBrowserRateLimits(audioCtx);
+        gainNode = audioCtx.createGain();
+        gainNode.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      gainNode.gain.value = parseFloat(gainSlider.value);
+
+      if (usesNativeBufferNode()) {
+        const buf = audioCtx.createBuffer(2, left.length, sampleRate);
+        if (reversePlay) {
+          const rL = new Float32Array(left.length), rR = new Float32Array(right.length);
+          for (let i = 0; i < left.length; i++) { rL[i] = left[left.length - 1 - i]; rR[i] = right[right.length - 1 - i]; }
+          buf.copyToChannel(rL, 0); buf.copyToChannel(rR, 1);
+        } else {
+          buf.copyToChannel(left, 0); buf.copyToChannel(right, 1);
+        }
+        sourceNode = audioCtx.createBufferSource();
+        sourceNode.buffer = buf; sourceNode.loop = true;
+        sourceNode.playbackRate.value = getMultiplier();
+        sourceNode.connect(gainNode);
+        const offsetSec = (accumSamplePos % left.length) / sampleRate;
+        sourceNode.start(0, offsetSec);
+        playStartCtxTime = audioCtx.currentTime;
+        playStartSamplePos = accumSamplePos;
+      } else {
+        // Phase-accumulator fallback for extreme speeds outside browser playbackRate window
+        procNode = audioCtx.createScriptProcessor(2048, 0, 2);
+        procNode.onaudioprocess = (e) => {
+          const outL = e.outputBuffer.getChannelData(0), outR = e.outputBuffer.getChannelData(1);
+          const step = getSignedRate();
+          const n = left.length;
+          for (let i = 0; i < outL.length; i++) {
+            const idx = ((Math.floor(accumSamplePos) % n) + n) % n;
+            outL[i] = left[idx]; outR[i] = right[idx];
+            accumSamplePos += step;
+          }
+        };
+        procNode.connect(gainNode);
+      }
+
+      isPlaying = true; playBtn.textContent = "Restart"; stopBtn.disabled = false;
+      lastFrameTime = performance.now();
+      updateStatus();
+    }
+
+    function getVisualAngle() {
+      if (!audioBufferData) return 0;
+      const n = audioBufferData.left.length;
+      if (isPlaying && usesNativeBufferNode() && audioCtx) {
+        const deltaSamples = (audioCtx.currentTime - playStartCtxTime) * audioBufferData.sampleRate * getSignedRate();
+        accumSamplePos = playStartSamplePos + deltaSamples;
+      } else if (isPlaying) {
+        const now = performance.now();
+        const dt = (now - lastFrameTime) / 1000;
+        lastFrameTime = now;
+        if (!procNode) accumSamplePos += dt * audioBufferData.sampleRate * getSignedRate();
+      }
+      const turnsProgress = (accumSamplePos / n) * audioBufferData.turns;
+      return turnsProgress * Math.PI * 2;
+    }
+
+    function draw() {
+      pathCtx.fillStyle = "#fff"; pathCtx.fillRect(0, 0, pathCanvas.width, pathCanvas.height);
+      if (model) {
+        const { minX, minY, maxX, maxY } = model.bounds;
+        const bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
+        const scale = Math.min((pathCanvas.width - 60) / bw, (pathCanvas.height - 60) / bh);
+        const ox = (pathCanvas.width - bw * scale) / 2 - minX * scale, oy = (pathCanvas.height - bh * scale) / 2 - minY * scale;
+        const drawTracks = (tracks, color, alpha, width) => {
+          pathCtx.save(); pathCtx.strokeStyle = color; pathCtx.globalAlpha = alpha; pathCtx.lineWidth = width;
+          for (const t of tracks) { pathCtx.beginPath(); t.pts.forEach(([x, y], i) => { const px = x * scale + ox, py = y * scale + oy; i ? pathCtx.lineTo(px, py) : pathCtx.moveTo(px, py); }); pathCtx.stroke(); }
+          pathCtx.restore();
+        };
+        drawTracks(model.left.tracks, "#94a3b8", 0.45, 1); drawTracks(model.right.tracks, "#94a3b8", 0.45, 1);
+        drawTracks(model.L.used, "#10b981", 0.95, 2.2); drawTracks(model.R.used, "#3b82f6", 0.95, 2.2);
+        const angle = getVisualAngle();
+        for (const [disc, col] of [[model.left, "#059669"], [model.right, "#2563eb"]]) {
+          const cx = disc.cx * scale + ox, cy = disc.cy * scale + oy;
+          pathCtx.strokeStyle = col; pathCtx.lineWidth = 2.5;
+          pathCtx.beginPath(); pathCtx.moveTo(cx, cy); pathCtx.lineTo(cx + Math.cos(angle) * 140, cy + Math.sin(angle) * 140); pathCtx.stroke();
+        }
+      }
+      scopeCtx.fillStyle = "#0b0d11"; scopeCtx.fillRect(0, 0, scopeCanvas.width, scopeCanvas.height);
+      if (audioBufferData) {
+        const plot = (arr, col, yMid) => {
+          scopeCtx.strokeStyle = col; scopeCtx.lineWidth = 1.4; scopeCtx.beginPath();
+          const step = Math.max(1, Math.floor(arr.length / scopeCanvas.width));
+          for (let x = 0; x < scopeCanvas.width; x++) { const y = yMid - arr[Math.min(arr.length - 1, x * step)] * 38; x ? scopeCtx.lineTo(x, y) : scopeCtx.moveTo(x, y); }
+          scopeCtx.stroke();
+        };
+        plot(audioBufferData.left, "#6ee7b7", 45); plot(audioBufferData.right, "#60a5fa", 105);
+      }
+      requestAnimationFrame(draw);
+    }
+
+    function applySpeedChange() {
+      const mult = getMultiplier();
+      syncSpeedUI(mult);
+      if (isPlaying) startAudio();
+      else updateStatus();
+    }
+
+    async function handleFile(file) {
+      currentName = file.name.replace(/\.[^.]+$/, "");
+      accumSamplePos = 0; playStartSamplePos = 0;
+      if (speedModeSelect.value === "intended") { reversePlay = false; revBtn.textContent = "Reverse: OFF"; syncSpeedUI(1); }
+      if (file.name.toLowerCase().endsWith(".mp4") || file.type.startsWith("video/")) {
+        lastMp4File = file;
+        statusEl.textContent = `Decoding ${file.name}...`;
+        const res = await mp4FileToSpiralSvgAndAudio(file);
+        lastSvgText = res.svgText; decodedMp4Cache = res.audio;
+        rebuildFromSvg(decodedMp4Cache);
+      } else {
+        lastMp4File = null; decodedMp4Cache = null; lastSvgText = await file.text();
+        rebuildFromSvg(null);
+      }
+    }
+
+    playBtn.onclick = () => { accumSamplePos = 0; playStartSamplePos = 0; startAudio(); };
+    stopBtn.onclick = stopAudio;
+    revBtn.onclick = () => { reversePlay = !reversePlay; revBtn.textContent = `Reverse: ${reversePlay ? "ON" : "OFF"}`; revBtn.classList.toggle("active", reversePlay); applySpeedChange(); };
+    svgBtn.onclick = exportSvg;
+    wavBtn.onclick = exportWav;
+    svgInput.onchange = (e) => e.target.files?.[0] && handleFile(e.target.files[0]);
+    mp4Input.onchange = (e) => e.target.files?.[0] && handleFile(e.target.files[0]);
+    dropZone.ondragover = (e) => { e.preventDefault(); dropZone.classList.add("drag"); };
+    dropZone.ondragleave = () => dropZone.classList.remove("drag");
+    dropZone.ondrop = (e) => { e.preventDefault(); dropZone.classList.remove("drag"); e.dataTransfer.files?.[0] && handleFile(e.target.files[0]); };
+    gainSlider.oninput = () => { if (gainNode) gainNode.gain.value = parseFloat(gainSlider.value); };
+    $("intendedBtn").onclick = () => { speedModeSelect.value = "intended"; reversePlay = false; revBtn.textContent = "Reverse: OFF"; revBtn.classList.remove("active"); syncSpeedUI(1); applySpeedChange(); };
+    logSlider.oninput = () => { speedModeSelect.value = "any"; multInput.value = String(10 ** parseFloat(logSlider.value)); applySpeedChange(); };
+    multInput.oninput = () => { speedModeSelect.value = "any"; applySpeedChange(); };
+    for (const btn of document.querySelectorAll(".preset")) btn.onclick = () => { speedModeSelect.value = "any"; multInput.value = btn.dataset.mult; applySpeedChange(); };
+    for (const el of [modeSelect, pickSelect, dirSelect]) el.onchange = () => rebuildFromSvg(decodedMp4Cache);
+    for (const el of [turnsInput, depthInput]) el.onchange = () => { if (lastMp4File) handleFile(lastMp4File); };
+
+    syncSpeedUI(1);
+    requestAnimationFrame(draw);
+  </script>
+</body>
+</html>
