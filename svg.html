@@ -103,7 +103,7 @@
     <div>
       <h1>SVG Path &amp; MP4 Spiral Record Player</h1>
       <div class="sub">
-        Unified dual-spiral, 45°/45° V-groove, and concentric-circle SVG import/export with embedded stereo recovery and any-speed playback.
+        Unified dual-spiral, 45°/45° V-groove, and concentric-circle SVG import/export with embedded stereo recovery, any-speed playback, and double-sided SVG-driven STL export.
       </div>
     </div>
 
@@ -115,8 +115,10 @@
       <button id="invBtn" type="button">Invert R: OFF</button>
       <button id="svgBtn" disabled>Export SVG</button>
       <button id="wavBtn" disabled>Export Stereo WAV</button>
+      <button id="stlBtn" disabled>Export 2-Sided STL (From SVG)</button>
 
-      <label class="btn">Load SVG <input id="svgInput" type="file" accept=".svg,image/svg+xml" /></label>
+      <label class="btn">Load Side A SVG <input id="svgInput" type="file" accept=".svg,image/svg+xml" /></label>
+      <label class="btn">Load Side B SVG <input id="svgBInput" type="file" accept=".svg,image/svg+xml" /></label>
       <label class="btn">Load MP4 → Groove <input id="mp4Input" type="file" accept="video/mp4,.mp4,video/*" /></label>
 
       <label class="field">
@@ -164,6 +166,21 @@
       </label>
 
       <label class="field">
+        Disc Ø (mm)
+        <input id="stlDiamInput" type="number" min="60" max="305" step="1" value="180" style="width:74px;" />
+      </label>
+
+      <label class="field">
+        Core mm
+        <input id="stlCoreInput" type="number" min="1.2" max="6.0" step="0.2" value="2.4" style="width:74px;" />
+      </label>
+
+      <label class="field">
+        Relief mm
+        <input id="stlDepthInput" type="number" min="0.15" max="1.2" step="0.05" value="0.35" style="width:74px;" />
+      </label>
+
+      <label class="field">
         Gain
         <input id="gainSlider" type="range" min="0" max="1.5" step="0.02" value="0.85" />
       </label>
@@ -192,7 +209,7 @@
     </div>
 
     <div id="dropZone" class="drop">
-      Drop an <code>.svg</code> (spirals, V-grooves, or concentric circles) or <code>.mp4</code> file here.
+      Drop an <code>.svg</code> (spirals, V-grooves, or concentric circles) or <code>.mp4</code> file here. Double-sided STL export extrudes Side A on +Z and Side B (or Side A if none loaded) on −Z around a shared core.
     </div>
 
     <div class="grid">
@@ -211,9 +228,11 @@
 
     const $ = (id) => document.getElementById(id);
     const playBtn = $("playBtn"), stopBtn = $("stopBtn"), revBtn = $("revBtn"), swapBtn = $("swapBtn"), invBtn = $("invBtn");
-    const svgBtn = $("svgBtn"), wavBtn = $("wavBtn"), svgInput = $("svgInput"), mp4Input = $("mp4Input");
+    const svgBtn = $("svgBtn"), wavBtn = $("wavBtn"), stlBtn = $("stlBtn");
+    const svgInput = $("svgInput"), svgBInput = $("svgBInput"), mp4Input = $("mp4Input");
     const svgAudioMode = $("svgAudioMode"), svgStyleSelect = $("svgStyleSelect"), monitorSelect = $("monitorSelect");
     const turnsInput = $("turnsInput"), depthInput = $("depthInput"), vGapInput = $("vGapInput");
+    const stlDiamInput = $("stlDiamInput"), stlCoreInput = $("stlCoreInput"), stlDepthInput = $("stlDepthInput");
     const gainSlider = $("gainSlider"), multInput = $("multInput"), logSlider = $("logSlider"), speedBadge = $("speedBadge");
     const dropZone = $("dropZone"), pathCanvas = $("pathCanvas"), scopeCanvas = $("scopeCanvas"), statusEl = $("status");
 
@@ -224,8 +243,8 @@
     let reversePlay = false, swapLR = false, invertR = false;
     let browserRateMin = 1e-6, browserRateMax = 1024;
     let playStartCtxTime = 0, playStartSamplePos = 0, accumSamplePos = 0, lastFrameTime = 0;
-    let currentName = "", lastSvgText = null, lastMp4File = null, decodedMp4Cache = null;
-    let model = null, audioBufferData = null, detectedMeta = null;
+    let currentName = "", sideBName = "", lastSvgText = null, lastMp4File = null, decodedMp4Cache = null;
+    let model = null, sideBModel = null, audioBufferData = null, detectedMeta = null;
 
     const getMultiplier = () => {
       const v = parseFloat(multInput.value);
@@ -327,6 +346,139 @@
       return { left: outL, right: outR };
     }
 
+    function buildBinaryStl(triangles, headerText = "2-Sided SVG Record STL") {
+      const triCount = triangles.length;
+      const buf = new ArrayBuffer(84 + triCount * 50);
+      const view = new DataView(buf);
+      const hdr = new TextEncoder().encode(headerText.slice(0, 79));
+      for (let i = 0; i < hdr.length; i++) view.setUint8(i, hdr[i]);
+      view.setUint32(80, triCount, true);
+
+      let off = 84;
+      for (const [a, b, c] of triangles) {
+        const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+        const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+        let nx = uy * vz - uz * vy;
+        let ny = uz * vx - ux * vz;
+        let nz = ux * vy - uy * vx;
+        const len = Math.hypot(nx, ny, nz) || 1;
+        nx /= len; ny /= len; nz /= len;
+
+        view.setFloat32(off, nx, true);
+        view.setFloat32(off + 4, ny, true);
+        view.setFloat32(off + 8, nz, true);
+        for (const p of [a, b, c]) {
+          off += 12;
+          view.setFloat32(off, p[0], true);
+          view.setFloat32(off + 4, p[1], true);
+          view.setFloat32(off + 8, p[2], true);
+        }
+        view.setUint16(off + 12, 0, true);
+        off += 14;
+      }
+      return new Blob([buf], { type: "application/octet-stream" });
+    }
+
+    function buildSvgDrivenStlBlob(sideAModel, sideBModel, opts) {
+      const diameter = Math.max(60, Math.min(305, opts.diameter || 180));
+      const coreThickness = Math.max(1.2, Math.min(6.0, opts.coreThickness || 2.4));
+      const relief = Math.max(0.15, Math.min(1.2, opts.relief || 0.35));
+      const halfCore = coreThickness * 0.5;
+      const rOuter = diameter * 0.5;
+      const rSpindle = 3.62;
+
+      const tris = [];
+      const quad = (a, b, c, d) => tris.push([a, b, c], [a, c, d]);
+      const quadFlip = (a, b, c, d) => tris.push([a, c, b], [a, d, c]);
+
+      // Shared outer rim and spindle bore walls spanning -halfCore to +halfCore
+      const rimSegs = 240;
+      for (let i = 0; i < rimSegs; i++) {
+        const t0 = (i / rimSegs) * Math.PI * 2;
+        const t1 = ((i + 1) / rimSegs) * Math.PI * 2;
+        const c0 = Math.cos(t0), s0 = Math.sin(t0), c1 = Math.cos(t1), s1 = Math.sin(t1);
+        const outTop0 = [rOuter * c0, rOuter * s0, halfCore], outTop1 = [rOuter * c1, rOuter * s1, halfCore];
+        const outBot0 = [rOuter * c0, rOuter * s0, -halfCore], outBot1 = [rOuter * c1, rOuter * s1, -halfCore];
+        const spTop0 = [rSpindle * c0, rSpindle * s0, halfCore], spTop1 = [rSpindle * c1, rSpindle * s1, halfCore];
+        const spBot0 = [rSpindle * c0, rSpindle * s0, -halfCore], spBot1 = [rSpindle * c1, rSpindle * s1, -halfCore];
+        quad(outBot0, outBot1, outTop1, outTop0);
+        quad(spTop0, spTop1, spBot1, spBot0);
+      }
+
+      // Annular core caps for Side A (+Z) and Side B (-Z)
+      const capSegs = 128;
+      for (let i = 0; i < capSegs; i++) {
+        const t0 = (i / capSegs) * Math.PI * 2;
+        const t1 = ((i + 1) / capSegs) * Math.PI * 2;
+        const c0 = Math.cos(t0), s0 = Math.sin(t0), c1 = Math.cos(t1), s1 = Math.sin(t1);
+        quad([rSpindle * c0, rSpindle * s0, halfCore], [rOuter * c0, rOuter * s0, halfCore], [rOuter * c1, rOuter * s1, halfCore], [rSpindle * c1, rSpindle * s1, halfCore]);
+        quadFlip([rSpindle * c0, rSpindle * s0, -halfCore], [rOuter * c0, rOuter * s0, -halfCore], [rOuter * c1, rOuter * s1, -halfCore], [rSpindle * c1, rSpindle * s1, -halfCore]);
+      }
+
+      const addSideRibbons = (svgModel, sign) => {
+        const { minX, minY, maxX, maxY } = svgModel.bounds;
+        const bw = Math.max(1, maxX - minX);
+        const bh = Math.max(1, maxY - minY);
+        const scale = (diameter * 0.92) / Math.max(bw, bh);
+        const ox = -(minX + bw * 0.5) * scale;
+        const oy = -(minY + bh * 0.5) * scale;
+        const allTracks = [...svgModel.left.tracks, ...svgModel.right.tracks];
+        const halfW = Math.max(0.18, Math.min(0.65, scale * 0.65));
+
+        for (const t of allTracks) {
+          if (!t.pts || t.pts.length < 2) continue;
+          const isInner = t.id.includes("wall_inner");
+          const zBase = sign * halfCore;
+          const zTop = sign * (isInner ? Math.max(0.2, halfCore - relief * 0.6) : halfCore + relief);
+
+          for (let i = 0; i < t.pts.length - 1; i++) {
+            const x0 = t.pts[i][0] * scale + ox, y0 = -(t.pts[i][1] * scale + oy);
+            const x1 = t.pts[i + 1][0] * scale + ox, y1 = -(t.pts[i + 1][1] * scale + oy);
+            const dx = x1 - x0, dy = y1 - y0;
+            const len = Math.hypot(dx, dy);
+            if (len < 1e-4) continue;
+            const nx = (-dy / len) * halfW, ny = (dx / len) * halfW;
+
+            const l0 = [x0 + nx, y0 + ny, zBase], r0 = [x0 - nx, y0 - ny, zBase];
+            const l1 = [x1 + nx, y1 + ny, zBase], r1 = [x1 - nx, y1 - ny, zBase];
+            const tl0 = [x0 + nx, y0 + ny, zTop], tr0 = [x0 - nx, y0 - ny, zTop];
+            const tl1 = [x1 + nx, y1 + ny, zTop], tr1 = [x1 - nx, y1 - ny, zTop];
+
+            if (sign > 0) {
+              quad(tl0, tl1, tr1, tr0);
+              quad(l0, l1, tl1, tl0);
+              quad(tr0, tr1, r1, r0);
+            } else {
+              quadFlip(tl0, tl1, tr1, tr0);
+              quadFlip(l0, l1, tl1, tl0);
+              quadFlip(tr0, tr1, r1, r0);
+            }
+          }
+        }
+      };
+
+      addSideRibbons(sideAModel, 1);
+      addSideRibbons(sideBModel || sideAModel, -1);
+
+      const totalTracksA = sideAModel.left.tracks.length + sideAModel.right.tracks.length;
+      const bRef = sideBModel || sideAModel;
+      const totalTracksB = bRef.left.tracks.length + bRef.right.tracks.length;
+      return buildBinaryStl(tris, `2-Sided SVG ${diameter}mm A=${totalTracksA} B=${totalTracksB}`);
+    }
+
+    function exportStl() {
+      if (!model) return;
+      const diameter = parseFloat(stlDiamInput.value) || 180;
+      const coreThickness = parseFloat(stlCoreInput.value) || 2.4;
+      const relief = parseFloat(stlDepthInput.value) || 0.35;
+      const blob = buildSvgDrivenStlBlob(model, sideBModel, { diameter, coreThickness, relief });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      const bTag = sideBName ? `_vs_${sideBName}` : "_mirrored";
+      a.download = `${currentName || "record"}${bTag}_doublesided_from_svg_${Math.round(diameter)}mm.stl`;
+      a.click();
+    }
+
     function buildVGrooveSpiralD(cx, cy, latSamples, vDiffSamples, turns, rOuter, rInner, modDepth, vGap, wallSign, dir) {
       const totalPts = Math.max(128, Math.min(24000, turns * 128));
       const parts = [];
@@ -346,7 +498,6 @@
     }
 
     function encodeConcentricCirclesSvg(leftRaw, rightRaw, sampleRate, rings, depth, vGap) {
-      const n = Math.min(leftRaw.length, rightRaw.length);
       const peakSlice = (arr, k, totalRings) => {
         const start = Math.floor((k / totalRings) * arr.length);
         const end = Math.min(arr.length, Math.max(start + 1, Math.floor(((k + 1) / totalRings) * arr.length)));
@@ -397,7 +548,6 @@
         return encodeConcentricCirclesSvg(leftRaw, rightRaw, sampleRate, turns, depth, vGap);
       }
 
-      const n = Math.min(leftRaw.length, rightRaw.length);
       const pathPts = turns * 256;
       const downsamplePeak = (arr) => {
         const out = new Float32Array(pathPts), step = arr.length / pathPts;
@@ -601,6 +751,20 @@
       } : null;
     }
 
+    function buildSideModelFromParsed(parsed) {
+      const leftPaths = parsed.paths.filter((p) => p.id.includes("left"));
+      const rightPaths = parsed.paths.filter((p) => p.id.includes("right"));
+      let lGroup = leftPaths, rGroup = rightPaths;
+      if (!lGroup.length || !rGroup.length) {
+        const midX = (parsed.bounds.minX + parsed.bounds.maxX) * 0.5;
+        lGroup = parsed.paths.filter((p) => p.box.cx < midX);
+        rGroup = parsed.paths.filter((p) => p.box.cx >= midX);
+      }
+      const left = analyzeDisc(lGroup.length ? lGroup : parsed.paths, "L");
+      const right = analyzeDisc(rGroup.length ? rGroup : parsed.paths, "R");
+      return { bounds: parsed.bounds, pathCount: parsed.paths.length, left, right };
+    }
+
     function detrendRadii(radii) {
       const n = radii.length;
       if (n < 4) return new Float64Array(n);
@@ -655,7 +819,6 @@
 
       let wave;
       if (tracks.length && tracks.every((t) => t.kind === "circle")) {
-        // Concentric-circle radial spacing modulation across ordered rings
         const ringWave = new Float64Array(tracks.length);
         let meanGap = 0;
         for (let i = 0; i < tracks.length; i++) {
@@ -696,8 +859,9 @@
       if (!model || !audioBufferData || !detectedMeta) return;
       const engine = !isPlaying ? "stopped" : (usesNativeBufferNode() ? "Web Audio playbackRate" : "Phase accumulator");
       const dur = audioBufferData.left.length / audioBufferData.sampleRate;
+      const sideBLabel = sideBName ? `${sideBName} (custom)` : "mirrored Side A";
       statusEl.textContent =
-        `Source: ${currentName} (${audioBufferData.sourceKind})\n` +
+        `Side A: ${currentName} (${audioBufferData.sourceKind}) | Side B STL: ${sideBLabel}\n` +
         `Geometry: ${detectedMeta.isCircles ? "concentric circles" : (detectedMeta.isVGroove ? "45°/45° V-groove" : "spiral")} | SR: ${audioBufferData.sampleRate} Hz | Len: ${dur.toFixed(2)}s\n` +
         `Winding: ${detectedMeta.winding > 0 ? "CCW" : "CW"} | Monitor: ${monitorSelect.value} | Reverse: ${reversePlay}\n` +
         `Engine: ${engine} | Speed: ${reversePlay ? "−" : ""}${getMultiplier()}× (${getRpm().toFixed(3)} RPM)`;
@@ -708,20 +872,10 @@
       const parsed = parseSvgGeometry(lastSvgText);
       if (!parsed) { statusEl.textContent = "No valid <path> or <circle> elements found."; return; }
 
-      const leftPaths = parsed.paths.filter((p) => p.id.includes("left"));
-      const rightPaths = parsed.paths.filter((p) => p.id.includes("right"));
-      let lGroup = leftPaths, rGroup = rightPaths;
-      if (!lGroup.length || !rGroup.length) {
-        const midX = (parsed.bounds.minX + parsed.bounds.maxX) * 0.5;
-        lGroup = parsed.paths.filter((p) => p.box.cx < midX);
-        rGroup = parsed.paths.filter((p) => p.box.cx >= midX);
-      }
-
-      const left = analyzeDisc(lGroup.length ? lGroup : parsed.paths, "L");
-      const right = analyzeDisc(rGroup.length ? rGroup : parsed.paths, "R");
-      const winding = ((left.winding + right.winding) >= 0) ? 1 : -1;
-      const radial = left.totalArcLen >= right.totalArcLen ? left.radial : right.radial;
-      const unifiedTurns = Math.max(1, parsed.meta.turns || Math.round(Math.max(left.turns, right.turns)));
+      model = buildSideModelFromParsed(parsed);
+      const winding = ((model.left.winding + model.right.winding) >= 0) ? 1 : -1;
+      const radial = model.left.totalArcLen >= model.right.totalArcLen ? model.left.radial : model.right.radial;
+      const unifiedTurns = Math.max(1, parsed.meta.turns || Math.round(Math.max(model.left.turns, model.right.turns)));
       detectedMeta = { winding, radial, isVGroove: parsed.meta.isVGroove, isCircles: parsed.meta.isCircles };
 
       let rawL, rawR, sampleRate, sourceKind;
@@ -740,18 +894,17 @@
         sampleRate = DEFAULT_SR;
         const durSec = Math.max(2, (60 / (parsed.meta.rpm || BASE_RPM)) * unifiedTurns);
         const total = Math.round(durSec * sampleRate);
-        rawL = resampleLinear(left.wave, total);
-        rawR = resampleLinear(right.wave, total);
+        rawL = resampleLinear(model.left.wave, total);
+        rawR = resampleLinear(model.right.wave, total);
         const norm = normalizeStereo(rawL, rawR);
         rawL = norm.left; rawR = norm.right;
         sourceKind = parsed.meta.isCircles ? "Concentric-circle geometry" : "Spiral/wall geometry";
       }
 
       const routed = getRoutedStereo(rawL, rawR);
-      model = { bounds: parsed.bounds, pathCount: parsed.paths.length, left, right };
       audioBufferData = { rawL, rawR, left: routed.left, right: routed.right, sampleRate, turns: unifiedTurns, sourceKind };
 
-      playBtn.disabled = false; svgBtn.disabled = false; wavBtn.disabled = false;
+      playBtn.disabled = false; svgBtn.disabled = false; wavBtn.disabled = false; stlBtn.disabled = false;
       syncSpeedUI(getMultiplier());
       updateStatus();
       if (isPlaying) startAudio();
@@ -894,7 +1047,7 @@
         const drawTracks = (tracks, color, alpha, width) => {
           pathCtx.save(); pathCtx.globalAlpha = alpha; pathCtx.lineWidth = width;
           for (const t of tracks) {
-            pathCtx.strokeStyle = t.id.includes("wall_inner") ? "#d97706" : (t.kind === "circle" ? color : color);
+            pathCtx.strokeStyle = t.id.includes("wall_inner") ? "#d97706" : color;
             pathCtx.beginPath();
             t.pts.forEach(([x, y], i) => { const px = x * scale + ox, py = y * scale + oy; i ? pathCtx.lineTo(px, py) : pathCtx.moveTo(px, py); });
             pathCtx.stroke();
@@ -930,6 +1083,15 @@
       else updateStatus();
     }
 
+    async function handleSideBFile(file) {
+      sideBName = file.name.replace(/\.[^.]+$/, "");
+      const text = await file.text();
+      const parsed = parseSvgGeometry(text);
+      if (!parsed) { statusEl.textContent = "Side B SVG has no valid <path> or <circle> elements."; return; }
+      sideBModel = buildSideModelFromParsed(parsed);
+      updateStatus();
+    }
+
     async function handleFile(file) {
       currentName = file.name.replace(/\.[^.]+$/, "");
       accumSamplePos = 0; playStartSamplePos = 0;
@@ -956,7 +1118,9 @@
     svgAudioMode.onchange = () => rebuildFromSvg(decodedMp4Cache);
     svgBtn.onclick = exportSvg;
     wavBtn.onclick = exportWav;
+    stlBtn.onclick = exportStl;
     svgInput.onchange = (e) => e.target.files?.[0] && handleFile(e.target.files[0]);
+    svgBInput.onchange = (e) => e.target.files?.[0] && handleSideBFile(e.target.files[0]);
     mp4Input.onchange = (e) => e.target.files?.[0] && handleFile(e.target.files[0]);
     dropZone.ondragover = (e) => { e.preventDefault(); dropZone.classList.add("drag"); };
     dropZone.ondragleave = () => dropZone.classList.remove("drag");
