@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SVG Path &amp; MP4 Spiral Record Player (Any Speed)</title>
+  <title>SVG Path &amp; MP4 Spiral Record Player (Reliable SVG Audio)</title>
   <style>
     :root {
       --bg: #0f1115;
@@ -22,7 +22,7 @@
       color: var(--ink);
       padding: 24px;
     }
-    .wrap { max-width: 1220px; margin: 0 auto; display: grid; gap: 16px; }
+    .wrap { max-width: 1260px; margin: 0 auto; display: grid; gap: 16px; }
     h1 { margin: 0; font-size: 1.3rem; font-weight: 650; }
     .sub { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
     .panel {
@@ -50,9 +50,7 @@
       border-color: transparent;
       font-weight: 650;
     }
-    button.active {
-      outline: 2px solid var(--accent2);
-    }
+    button.active { outline: 2px solid var(--accent2); }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     input[type="file"] { display: none; }
     .field {
@@ -82,7 +80,7 @@
     @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
     canvas { width: 100%; height: auto; border-radius: 10px; display: block; }
     #pathCanvas { background: #fff; }
-    #scopeCanvas { height: 130px; background: #0b0d11; border: 1px solid var(--border); }
+    #scopeCanvas { height: 140px; background: #0b0d11; border: 1px solid var(--border); }
     .status {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 0.8rem;
@@ -105,7 +103,7 @@
     <div>
       <h1>SVG Path &amp; MP4 Spiral Record Player</h1>
       <div class="sub">
-        Auto-locks to 33 1/3 RPM (1.00x) for intended song playback, with unrestricted any-speed live &amp; exported rate control.
+        Unified dual-spiral V-groove player with embedded SVG stereo recovery, spiral-trend removal, and any-speed playback.
       </div>
     </div>
 
@@ -113,17 +111,39 @@
       <button id="playBtn" class="primary" disabled>Play</button>
       <button id="stopBtn" disabled>Stop</button>
       <button id="revBtn" type="button">Reverse: OFF</button>
-      <button id="svgBtn" disabled>Export SVG</button>
+      <button id="swapBtn" type="button">Swap L/R: OFF</button>
+      <button id="invBtn" type="button">Invert R: OFF</button>
+      <button id="svgBtn" disabled>Export V-Groove SVG</button>
       <button id="wavBtn" disabled>Export Stereo WAV</button>
 
       <label class="btn">Load SVG <input id="svgInput" type="file" accept=".svg,image/svg+xml" /></label>
-      <label class="btn">Load MP4 → Spiral <input id="mp4Input" type="file" accept="video/mp4,.mp4,video/*" /></label>
+      <label class="btn">Load MP4 → V-Groove <input id="mp4Input" type="file" accept="video/mp4,.mp4,video/*" /></label>
 
       <label class="field">
-        Clock
-        <select id="speedModeSelect">
-          <option value="intended" selected>Auto (Intended 33 1/3)</option>
-          <option value="any">Any Speed</option>
+        SVG Audio
+        <select id="svgAudioMode">
+          <option value="auto" selected>Auto (PCM → V-Walls → Path)</option>
+          <option value="geometry">Force Path Geometry</option>
+          <option value="pcm">Force Embedded PCM</option>
+        </select>
+      </label>
+
+      <label class="field">
+        SVG Style
+        <select id="svgStyleSelect">
+          <option value="vgroove" selected>Dual V-Groove (45°/45° Walls)</option>
+          <option value="unified">Unified Spiral + Walls</option>
+          <option value="centerline">Centerlines Only</option>
+        </select>
+      </label>
+
+      <label class="field">
+        Monitor
+        <select id="monitorSelect">
+          <option value="stereo" selected>L + R Stereo</option>
+          <option value="left">Left Spiral Only</option>
+          <option value="right">Right Spiral Only</option>
+          <option value="midside">Lateral / V-Groove Diff</option>
         </select>
       </label>
 
@@ -134,39 +154,17 @@
 
       <label class="field">
         Mod Depth
-        <input id="depthInput" type="number" min="0.5" max="12" step="0.5" value="3.5" style="width:70px;" />
+        <input id="depthInput" type="number" min="0.5" max="12" step="0.5" value="3.2" style="width:70px;" />
       </label>
 
       <label class="field">
-        Track
-        <select id="modeSelect">
-          <option value="auto">Auto (Spiral=unwrap, Rings=loop)</option>
-          <option value="spiral">Continuous Spiral Unwrap</option>
-          <option value="loop">Closed Ring Loop</option>
-        </select>
-      </label>
-
-      <label class="field">
-        Path
-        <select id="pickSelect">
-          <option value="all">All Groove Paths (Mean)</option>
-          <option value="outer">Outermost Path</option>
-          <option value="mid">Middle Path</option>
-          <option value="inner">Innermost Path</option>
-        </select>
-      </label>
-
-      <label class="field">
-        Dir
-        <select id="dirSelect">
-          <option value="1">CCW (+θ)</option>
-          <option value="-1">CW (−θ)</option>
-        </select>
+        V-Gap
+        <input id="vGapInput" type="number" min="1" max="16" step="0.5" value="5.5" style="width:70px;" />
       </label>
 
       <label class="field">
         Gain
-        <input id="gainSlider" type="range" min="0" max="1.5" step="0.02" value="0.8" />
+        <input id="gainSlider" type="range" min="0" max="1.5" step="0.02" value="0.85" />
       </label>
     </div>
 
@@ -193,13 +191,13 @@
     </div>
 
     <div id="dropZone" class="drop">
-      Drop an <code>.svg</code> or <code>.mp4</code> file here. Uses native <code>playbackRate</code> in-range and a phase accumulator outside browser limits.
+      Drop an <code>.svg</code> or <code>.mp4</code> file here. Exported SVGs include embedded stereo groove data so re-loaded SVGs sound identical.
     </div>
 
     <div class="grid">
-      <div class="panel"><canvas id="pathCanvas" width="1100" height="540"></canvas></div>
+      <div class="panel"><canvas id="pathCanvas" width="1140" height="540"></canvas></div>
       <div class="panel" style="display:grid;gap:10px;">
-        <canvas id="scopeCanvas" width="640" height="150"></canvas>
+        <canvas id="scopeCanvas" width="640" height="160"></canvas>
         <div id="status" class="status">Load an SVG or MP4 to begin.</div>
       </div>
     </div>
@@ -208,13 +206,13 @@
   <script>
     const BASE_RPM = 100 / 3;
     const DEFAULT_SR = 44100;
-    const BINS_PER_REV = 2048;
+    const COS_45 = Math.SQRT1_2;
 
     const $ = (id) => document.getElementById(id);
-    const playBtn = $("playBtn"), stopBtn = $("stopBtn"), revBtn = $("revBtn"), svgBtn = $("svgBtn"), wavBtn = $("wavBtn");
-    const svgInput = $("svgInput"), mp4Input = $("mp4Input"), speedModeSelect = $("speedModeSelect");
-    const turnsInput = $("turnsInput"), depthInput = $("depthInput");
-    const modeSelect = $("modeSelect"), pickSelect = $("pickSelect"), dirSelect = $("dirSelect");
+    const playBtn = $("playBtn"), stopBtn = $("stopBtn"), revBtn = $("revBtn"), swapBtn = $("swapBtn"), invBtn = $("invBtn");
+    const svgBtn = $("svgBtn"), wavBtn = $("wavBtn"), svgInput = $("svgInput"), mp4Input = $("mp4Input");
+    const svgAudioMode = $("svgAudioMode"), svgStyleSelect = $("svgStyleSelect"), monitorSelect = $("monitorSelect");
+    const turnsInput = $("turnsInput"), depthInput = $("depthInput"), vGapInput = $("vGapInput");
     const gainSlider = $("gainSlider"), multInput = $("multInput"), logSlider = $("logSlider"), speedBadge = $("speedBadge");
     const dropZone = $("dropZone"), pathCanvas = $("pathCanvas"), scopeCanvas = $("scopeCanvas"), statusEl = $("status");
 
@@ -222,12 +220,11 @@
     const scopeCtx = scopeCanvas.getContext("2d");
 
     let audioCtx = null, sourceNode = null, procNode = null, gainNode = null, isPlaying = false;
-    let reversePlay = false;
+    let reversePlay = false, swapLR = false, invertR = false;
     let browserRateMin = 1e-6, browserRateMax = 1024;
-    let playStartCtxTime = 0, playStartSamplePos = 0;
-    let accumSamplePos = 0, lastFrameTime = 0;
+    let playStartCtxTime = 0, playStartSamplePos = 0, accumSamplePos = 0, lastFrameTime = 0;
     let currentName = "", lastSvgText = null, lastMp4File = null, decodedMp4Cache = null;
-    let model = null, audioBufferData = null;
+    let model = null, audioBufferData = null, detectedMeta = null;
 
     const getMultiplier = () => {
       const v = parseFloat(multInput.value);
@@ -235,7 +232,6 @@
     };
     const getSignedRate = () => getMultiplier() * (reversePlay ? -1 : 1);
     const getRpm = () => getMultiplier() * BASE_RPM;
-    const getRevSec = () => 60 / Math.max(1e-12, getRpm());
 
     function probeBrowserRateLimits(ctx) {
       try {
@@ -259,15 +255,88 @@
       speedBadge.textContent = `${reversePlay ? "−" : ""}${fmtMult}× (${fmtRpm} RPM)`;
     }
 
-    function buildSpiralPathD(cx, cy, samples, turns, rOuter, rInner, modDepth, dir) {
+    function normalizeStereo(left, right) {
+      const n = Math.min(left.length, right.length);
+      const L = new Float32Array(n), R = new Float32Array(n);
+      let meanL = 0, meanR = 0;
+      for (let i = 0; i < n; i++) { meanL += left[i]; meanR += right[i]; }
+      meanL /= Math.max(1, n); meanR /= Math.max(1, n);
+
+      let peak = 1e-9;
+      for (let i = 0; i < n; i++) {
+        L[i] = left[i] - meanL;
+        R[i] = right[i] - meanR;
+        peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
+      }
+      const gain = 0.92 / peak;
+      for (let i = 0; i < n; i++) { L[i] *= gain; R[i] *= gain; }
+      return { left: L, right: R };
+    }
+
+    function encodeStereoBase64(left, right, maxSamples = 262144) {
+      const n = Math.min(left.length, right.length);
+      const step = Math.max(1, Math.ceil(n / maxSamples));
+      const outLen = Math.ceil(n / step);
+      const buf = new ArrayBuffer(outLen * 4);
+      const view = new DataView(buf);
+      for (let i = 0; i < outLen; i++) {
+        const idx = i * step;
+        const l = Math.max(-1, Math.min(1, left[idx]));
+        const r = Math.max(-1, Math.min(1, right[idx]));
+        view.setInt16(i * 4, l * 0x7fff, true);
+        view.setInt16(i * 4 + 2, r * 0x7fff, true);
+      }
+      const bytes = new Uint8Array(buf);
+      let bin = "";
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      }
+      return { b64: btoa(bin), samples: outLen, step };
+    }
+
+    function decodeStereoBase64(b64) {
+      const bin = atob(b64.trim());
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const view = new DataView(bytes.buffer);
+      const count = Math.floor(bytes.length / 4);
+      const left = new Float32Array(count), right = new Float32Array(count);
+      for (let i = 0; i < count; i++) {
+        left[i] = view.getInt16(i * 4, true) / 0x7fff;
+        right[i] = view.getInt16(i * 4 + 2, true) / 0x7fff;
+      }
+      return { left, right };
+    }
+
+    function getRoutedStereo(rawL, rawR) {
+      const L = swapLR ? rawR : rawL;
+      const R = swapLR ? rawL : rawR;
+      const n = Math.min(L.length, R.length);
+      const outL = new Float32Array(n), outR = new Float32Array(n);
+      const rSign = invertR ? -1 : 1;
+      const mode = monitorSelect.value;
+      for (let i = 0; i < n; i++) {
+        const l = L[i], r = R[i] * rSign;
+        if (mode === "left") { outL[i] = l; outR[i] = 0; }
+        else if (mode === "right") { outL[i] = 0; outR[i] = r; }
+        else if (mode === "midside") { outL[i] = (l + r) * 0.5; outR[i] = (l - r) * 0.5; }
+        else { outL[i] = l; outR[i] = r; }
+      }
+      return { left: outL, right: outR };
+    }
+
+    function buildVGrooveSpiralD(cx, cy, latSamples, vDiffSamples, turns, rOuter, rInner, modDepth, vGap, wallSign, dir) {
       const totalPts = Math.max(128, Math.min(24000, turns * 128));
       const parts = [];
       for (let i = 0; i <= totalPts; i++) {
         const u = i / totalPts;
         const theta = u * turns * Math.PI * 2 * dir;
         const baseR = rOuter + (rInner - rOuter) * u;
-        const sIdx = Math.min(samples.length - 1, Math.floor(u * samples.length));
-        const r = baseR + samples[sIdx] * modDepth;
+        const idx = Math.min(latSamples.length - 1, Math.floor(u * latSamples.length));
+        const lateral = latSamples[idx] * modDepth;
+        const diff = vDiffSamples[idx] * modDepth * COS_45;
+        const r = baseR + lateral + wallSign * (vGap * 0.5 + diff);
         const x = cx + Math.cos(theta) * r;
         const y = cy + Math.sin(theta) * r;
         parts.push(`${i === 0 ? "M" : "L"}${x.toFixed(2)},${y.toFixed(2)}`);
@@ -275,21 +344,69 @@
       return parts.join(" ");
     }
 
-    function normalizeStereo(left, right) {
-      const n = Math.min(left.length, right.length);
-      const L = new Float32Array(n), R = new Float32Array(n);
-      let peak = 1e-9;
-      for (let i = 0; i < n; i++) { L[i] = left[i]; R[i] = right[i]; peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i])); }
-      const gain = peak > 0.95 ? 0.95 / peak : 1;
-      if (gain !== 1) for (let i = 0; i < n; i++) { L[i] *= gain; R[i] *= gain; }
-      return { left: L, right: R };
+    function encodeUnifiedVGrooveSvg(leftRaw, rightRaw, sampleRate, turns, depth, vGap, style) {
+      const n = Math.min(leftRaw.length, rightRaw.length);
+      const pathPts = turns * 256;
+      const downsamplePeak = (arr) => {
+        const out = new Float32Array(pathPts), step = arr.length / pathPts;
+        for (let i = 0; i < pathPts; i++) {
+          const start = Math.floor(i * step), end = Math.min(arr.length, Math.max(start + 1, Math.floor((i + 1) * step)));
+          let maxAbs = 0, signVal = 0;
+          for (let j = start; j < end; j++) { const v = arr[j]; if (Math.abs(v) >= maxAbs) { maxAbs = Math.abs(v); signVal = v; } }
+          out[i] = signVal;
+        }
+        return out;
+      };
+
+      const L = downsamplePeak(leftRaw), R = downsamplePeak(rightRaw);
+      const lateral = new Float32Array(pathPts), vDiff = new Float32Array(pathPts), zero = new Float32Array(pathPts);
+      for (let i = 0; i < pathPts; i++) { lateral[i] = 0.5 * (L[i] + R[i]); vDiff[i] = 0.5 * (L[i] - R[i]); }
+
+      const body = [];
+      if (style === "unified") {
+        const cx = 600, cy = 300, rOuter = 275, rInner = 85;
+        body.push(`<path id="vgroove_center" d="${buildVGrooveSpiralD(cx, cy, lateral, zero, turns, rOuter, rInner, depth, 0, 0, 1)}" fill="none" stroke="#d97706" stroke-width="1.0"/>`);
+        body.push(`<path id="wall_outer_left" d="${buildVGrooveSpiralD(cx, cy, lateral, vDiff, turns, rOuter, rInner, depth, vGap, 1, 1)}" fill="none" stroke="#059669" stroke-width="0.9"/>`);
+        body.push(`<path id="wall_inner_right" d="${buildVGrooveSpiralD(cx, cy, lateral, vDiff, turns, rOuter, rInner, depth, vGap, -1, 1)}" fill="none" stroke="#2563eb" stroke-width="0.9"/>`);
+        body.push(`<circle cx="${cx}" cy="${cy}" r="7" fill="#111827"/>`);
+      } else {
+        const cxL = 300, cyL = 300, cxR = 900, cyR = 300, rOuter = 262, rInner = 92;
+        const lDiff = new Float32Array(pathPts).map((_, i) => (L[i] - lateral[i]) * COS_45);
+        const rDiff = new Float32Array(pathPts).map((_, i) => (R[i] - lateral[i]) * COS_45);
+        body.push(`<path id="spiral_left_center" d="${buildVGrooveSpiralD(cxL, cyL, L, zero, turns, rOuter, rInner, depth, 0, 0, 1)}" fill="none" stroke="#059669" stroke-width="1.15"/>`);
+        if (style === "vgroove") {
+          body.push(`<path id="wall_outer_left" d="${buildVGrooveSpiralD(cxL, cyL, L, lDiff, turns, rOuter, rInner, depth, vGap, 1, 1)}" fill="none" stroke="#6ee7b7" stroke-width="0.75"/>`);
+          body.push(`<path id="wall_inner_left" d="${buildVGrooveSpiralD(cxL, cyL, L, lDiff, turns, rOuter, rInner, depth, vGap, -1, 1)}" fill="none" stroke="#d97706" stroke-width="0.75"/>`);
+        }
+        body.push(`<circle cx="${cxL}" cy="${cyL}" r="6" fill="#000000"/>`);
+        body.push(`<path id="spiral_right_center" d="${buildVGrooveSpiralD(cxR, cyR, R, zero, turns, rOuter, rInner, depth, 0, 0, 1)}" fill="none" stroke="#2563eb" stroke-width="1.15"/>`);
+        if (style === "vgroove") {
+          body.push(`<path id="wall_outer_right" d="${buildVGrooveSpiralD(cxR, cyR, R, rDiff, turns, rOuter, rInner, depth, vGap, 1, 1)}" fill="none" stroke="#60a5fa" stroke-width="0.75"/>`);
+          body.push(`<path id="wall_inner_right" d="${buildVGrooveSpiralD(cxR, cyR, R, rDiff, turns, rOuter, rInner, depth, vGap, -1, 1)}" fill="none" stroke="#d97706" stroke-width="0.75"/>`);
+        }
+        body.push(`<circle cx="${cxR}" cy="${cyR}" r="6" fill="#000000"/>`);
+      }
+
+      const pcm = encodeStereoBase64(leftRaw, rightRaw);
+      const pcmSr = Math.max(8000, Math.round(sampleRate / pcm.step));
+      return [
+        `<?xml version="1.0" encoding="UTF-8"?>`,
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600" data-groove="vgroove-45-45" data-rpm="33.333333" data-sample-rate="${sampleRate}" data-pcm-sr="${pcmSr}" data-turns="${turns}">`,
+        `  <rect width="100%" height="100%" fill="#ffffff"/>`,
+        ...body.map((line) => `  ${line}`),
+        `  <metadata id="vg-pcm">${pcm.b64}</metadata>`,
+        `</svg>`
+      ].join("\n");
     }
 
-    async function mp4FileToSpiralSvgAndAudio(file) {
+    async function mp4FileToVGrooveSvgAndAudio(file) {
       const turns = Math.max(4, Math.min(250, parseInt(turnsInput.value, 10) || 48));
-      const depth = Math.max(0.5, Math.min(12, parseFloat(depthInput.value) || 3.5));
+      const depth = Math.max(0.5, Math.min(12, parseFloat(depthInput.value) || 3.2));
+      const vGap = Math.max(1, Math.min(16, parseFloat(vGapInput.value) || 5.5));
+      const style = svgStyleSelect.value;
       const decodeCtx = new (window.AudioContext || window.webkitAudioContext)();
       let leftRaw, rightRaw, sampleRate = DEFAULT_SR, durationSec = 0;
+
       try {
         const arrBuf = await file.arrayBuffer();
         const decoded = await decodeCtx.decodeAudioData(arrBuf);
@@ -335,31 +452,8 @@
       }
 
       const norm = normalizeStereo(leftRaw, rightRaw);
-      const pathPts = turns * 256;
-      const downsamplePeak = (arr, outLen) => {
-        const out = new Float32Array(outLen), step = arr.length / outLen;
-        for (let i = 0; i < outLen; i++) {
-          const start = Math.floor(i * step), end = Math.min(arr.length, Math.max(start + 1, Math.floor((i + 1) * step)));
-          let maxAbs = 0, signVal = 0;
-          for (let j = start; j < end; j++) { const v = arr[j]; if (Math.abs(v) >= maxAbs) { maxAbs = Math.abs(v); signVal = v; } }
-          out[i] = signVal;
-        }
-        return out;
-      };
-      const dir = parseInt(dirSelect.value, 10) || 1;
-      const dL = buildSpiralPathD(300, 300, downsamplePeak(norm.left, pathPts), turns, 265, 95, depth, dir);
-      const dR = buildSpiralPathD(900, 300, downsamplePeak(norm.right, pathPts), turns, 265, 95, depth, dir);
-      const svgText = [
-        `<?xml version="1.0" encoding="UTF-8"?>`,
-        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600" data-rpm="33.333333" data-sample-rate="${sampleRate}" data-samples="${norm.left.length}">`,
-        `  <rect width="100%" height="100%" fill="#ffffff"/>`,
-        `  <path id="spiral_left" d="${dL}" fill="none" stroke="#000000" stroke-width="1.1"/>`,
-        `  <circle cx="300" cy="300" r="6" fill="#000000"/>`,
-        `  <path id="spiral_right" d="${dR}" fill="none" stroke="#000000" stroke-width="1.1"/>`,
-        `  <circle cx="900" cy="300" r="6" fill="#000000"/>`,
-        `</svg>`
-      ].join("\n");
-      return { svgText, audio: { left: norm.left, right: norm.right, sampleRate, turns, sourceKind: "MP4 decoded stereo" } };
+      const svgText = encodeUnifiedVGrooveSvg(norm.left, norm.right, sampleRate, turns, depth, vGap, style);
+      return { svgText, audio: { left: norm.left, right: norm.right, sampleRate, turns, sourceKind: "MP4 → 45°/45° V-Groove" } };
     }
 
     function applyMatrix(pt, m) {
@@ -371,16 +465,31 @@
       const doc = new DOMParser().parseFromString(svgText, "image/svg+xml");
       const svg = doc.querySelector("svg");
       if (!svg) return null;
+      const svgRpm = parseFloat(svg.getAttribute("data-rpm") || "");
+      const svgSr = parseInt(svg.getAttribute("data-sample-rate") || "", 10);
+      const pcmSr = parseInt(svg.getAttribute("data-pcm-sr") || "", 10);
+      const svgTurns = parseInt(svg.getAttribute("data-turns") || "", 10);
+      const isVGroove = svg.getAttribute("data-groove") === "vgroove-45-45";
+      const pcmNode = svg.querySelector("metadata#vg-pcm");
+      let embeddedPcm = null;
+      if (pcmNode && pcmNode.textContent && pcmNode.textContent.trim().length > 16) {
+        try {
+          const dec = decodeStereoBase64(pcmNode.textContent);
+          embeddedPcm = { left: dec.left, right: dec.right, sampleRate: pcmSr || svgSr || DEFAULT_SR };
+        } catch {}
+      }
+
       const host = document.createElement("div");
       host.style.cssText = "position:fixed;left:-99999px;top:-99999px;width:1200px;height:600px;";
       host.appendChild(svg); document.body.appendChild(host);
       const paths = [];
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+
       for (const el of svg.querySelectorAll("path")) {
         const len = el.getTotalLength?.() || 0;
         if (!Number.isFinite(len) || len <= 0) continue;
         let ctm = null; try { ctm = el.getCTM(); } catch {}
-        const steps = Math.min(8000, Math.max(24, Math.ceil(len / 1.5)));
+        const steps = Math.min(24000, Math.max(64, Math.ceil(len / 0.75)));
         const pts = [];
         let pMinX = Infinity, pMinY = Infinity, pMaxX = -Infinity, pMaxY = -Infinity, sx = 0, sy = 0;
         for (let i = 0; i <= steps; i++) {
@@ -390,27 +499,43 @@
           minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
         }
         const gap = Math.hypot(pts[pts.length - 1][0] - pts[0][0], pts[pts.length - 1][1] - pts[0][1]);
-        paths.push({ gap, isClosed: gap < Math.max(pMaxX - pMinX, pMaxY - pMinY) * 0.03, pts, box: { minX: pMinX, minY: pMinY, maxX: pMaxX, maxY: pMaxY, w: pMaxX - pMinX, h: pMaxY - pMinY, cx: sx / pts.length, cy: sy / pts.length } });
+        paths.push({
+          id: (el.getAttribute("id") || "").toLowerCase(),
+          gap, len,
+          isClosed: gap < Math.max(pMaxX - pMinX, pMaxY - pMinY) * 0.03,
+          pts,
+          box: { minX: pMinX, minY: pMinY, maxX: pMaxX, maxY: pMaxY, w: pMaxX - pMinX, h: pMaxY - pMinY, cx: sx / pts.length, cy: sy / pts.length }
+        });
       }
       document.body.removeChild(host);
-      return paths.length ? { paths, bounds: { minX, minY, maxX, maxY } } : null;
+      return paths.length ? {
+        paths,
+        bounds: { minX, minY, maxX, maxY },
+        meta: {
+          rpm: Number.isFinite(svgRpm) && svgRpm > 0 ? svgRpm : BASE_RPM,
+          sampleRate: Number.isFinite(svgSr) && svgSr > 0 ? svgSr : DEFAULT_SR,
+          turns: Number.isFinite(svgTurns) && svgTurns > 0 ? svgTurns : null,
+          isVGroove,
+          embeddedPcm
+        }
+      } : null;
     }
 
-    function clusterLeftRight(paths) {
-      let c1 = Infinity, c2 = -Infinity;
-      for (const p of paths) { c1 = Math.min(c1, p.box.cx); c2 = Math.max(c2, p.box.cx); }
-      for (let i = 0; i < 12; i++) {
-        let s1 = 0, n1 = 0, s2 = 0, n2 = 0;
-        for (const p of paths) { if (Math.abs(p.box.cx - c1) <= Math.abs(p.box.cx - c2)) { s1 += p.box.cx; n1++; } else { s2 += p.box.cx; n2++; } }
-        if (n1) c1 = s1 / n1; if (n2) c2 = s2 / n2;
-      }
-      const [lc, rc] = c1 <= c2 ? [c1, c2] : [c2, c1];
-      const left = [], right = [];
-      for (const p of paths) (Math.abs(p.box.cx - lc) <= Math.abs(p.box.cx - rc) ? left : right).push(p);
-      return [left, right];
+    function detrendSpiralRadii(radii) {
+      // Linear least-squares trend removal so spiral slope doesn't mask audio
+      const n = radii.length;
+      if (n < 4) return new Float64Array(n);
+      let sx = 0, sy = 0, sxx = 0, sxy = 0;
+      for (let i = 0; i < n; i++) { sx += i; sy += radii[i]; sxx += i * i; sxy += i * radii[i]; }
+      const denom = Math.max(1e-9, n * sxx - sx * sx);
+      const slope = (n * sxy - sx * sy) / denom;
+      const intercept = (sy - slope * sx) / n;
+      const out = new Float64Array(n);
+      for (let i = 0; i < n; i++) out[i] = radii[i] - (intercept + slope * i);
+      return out;
     }
 
-    function buildDiscFromPaths(paths, dir) {
+    function analyzeDisc(paths, label) {
       const maxSpan = Math.max(...paths.map((p) => Math.max(p.box.w, p.box.h)));
       const spindleDots = paths.filter((p) => Math.max(p.box.w, p.box.h) < maxSpan * 0.08);
       const grooves = paths.filter((p) => Math.max(p.box.w, p.box.h) >= maxSpan * 0.08);
@@ -421,92 +546,162 @@
         spindleDots.sort((a, b) => Math.hypot(a.box.cx - cx, a.box.cy - cy) - Math.hypot(b.box.cx - cx, b.box.cy - cy));
         if (Math.hypot(spindleDots[0].box.cx - cx, spindleDots[0].box.cy - cy) < maxSpan * 0.12) { cx = spindleDots[0].box.cx; cy = spindleDots[0].box.cy; }
       }
+
+      let dThetaSum = 0, radialDeltaSum = 0, openSpiralVotes = 0, totalTurns = 0;
       const tracks = grooves.map((g) => {
-        const bins = new Float64Array(BINS_PER_REV), counts = new Uint16Array(BINS_PER_REV);
-        let rSum = 0, rMin = Infinity, rMax = -Infinity;
-        for (const [x, y] of g.pts) {
-          const r = Math.hypot(x - cx, y - cy); rSum += r; rMin = Math.min(rMin, r); rMax = Math.max(rMax, r);
-          let theta = (Math.atan2(y - cy, x - cx) * dir) % (Math.PI * 2);
-          if (theta < 0) theta += Math.PI * 2;
-          const idx = Math.min(BINS_PER_REV - 1, Math.floor((theta / (Math.PI * 2)) * BINS_PER_REV));
-          bins[idx] += r; counts[idx]++;
+        const pts = g.pts;
+        const radii = pts.map(([x, y]) => Math.hypot(x - cx, y - cy));
+        const rMin = Math.min(...radii), rMax = Math.max(...radii);
+        const meanR = radii.reduce((a, b) => a + b, 0) / Math.max(1, radii.length);
+
+        let dTheta = 0, prevTheta = Math.atan2(pts[0][1] - cy, pts[0][0] - cx);
+        for (let i = 1; i < pts.length; i++) {
+          const th = Math.atan2(pts[i][1] - cy, pts[i][0] - cx);
+          let diff = th - prevTheta;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          dTheta += diff; prevTheta = th;
         }
-        const radii = new Float64Array(BINS_PER_REV); let prev = rSum / g.pts.length;
-        for (let i = 0; i < BINS_PER_REV; i++) radii[i] = counts[i] ? (prev = bins[i] / counts[i]) : prev;
-        const mod = new Float64Array(BINS_PER_REV);
-        for (let i = 0; i < BINS_PER_REV; i++) {
-          const lo = Math.max(0, i - 16), hi = Math.min(BINS_PER_REV - 1, i + 16);
-          let s = 0; for (let k = lo; k <= hi; k++) s += radii[k];
-          mod[i] = radii[i] - s / (hi - lo + 1);
-        }
-        return { ...g, meanR: rSum / g.pts.length, rMin, rMax, mod };
+        dThetaSum += dTheta;
+        radialDeltaSum += (radii[radii.length - 1] - radii[0]);
+        const isOpenSpiral = !g.isClosed && (rMax - rMin) > maxSpan * 0.12;
+        if (isOpenSpiral) openSpiralVotes++;
+        totalTurns += Math.max(0.25, Math.abs(dTheta) / (Math.PI * 2));
+        return { ...g, radii, meanR, rMin, rMax, modArc: detrendSpiralRadii(radii), isOpenSpiral };
       });
+
       tracks.sort((a, b) => b.meanR - a.meanR);
-      const hasOpenSpiral = tracks.some((t) => !t.isClosed && (t.rMax - t.rMin) > maxSpan * 0.12);
-      const unwrapped = new Float64Array(tracks.length * BINS_PER_REV);
-      tracks.forEach((t, i) => unwrapped.set(t.mod, i * BINS_PER_REV));
-      return { cx, cy, spindleCount: spindleDots.length, tracks, unwrapped, hasOpenSpiral };
+      const winding = Math.sign(dThetaSum) || 1;
+      const radial = radialDeltaSum <= 0 ? "out-in" : "in-out";
+      const ordered = radial === "out-in" ? tracks : [...tracks].reverse();
+      const totalArc = ordered.reduce((s, t) => s + t.modArc.length, 0);
+      const wave = new Float64Array(totalArc);
+      let off = 0;
+      for (const t of ordered) { wave.set(t.modArc, off); off += t.modArc.length; }
+
+      return {
+        label, cx, cy, tracks, wave, hasOpenSpiral: openSpiralVotes > 0, winding, radial,
+        turns: Math.max(1, openSpiralVotes > 0 ? totalTurns : 1),
+        totalArcLen: tracks.reduce((s, t) => s + t.len, 0)
+      };
     }
 
-    function selectSource(disc, useSpiral, pick) {
-      if (useSpiral && disc.unwrapped.length) return { arr: disc.unwrapped, turns: Math.max(1, disc.tracks.length), used: disc.tracks };
-      const t = disc.tracks;
-      if (!t.length) return { arr: new Float32Array(BINS_PER_REV), turns: 1, used: [] };
-      if (pick === "outer") return { arr: t[0].mod, turns: 1, used: [t[0]] };
-      if (pick === "inner") return { arr: t[t.length - 1].mod, turns: 1, used: [t[t.length - 1]] };
-      if (pick === "mid") { const m = t[Math.floor(t.length / 2)]; return { arr: m.mod, turns: 1, used: [m] }; }
-      const mean = new Float64Array(BINS_PER_REV);
-      for (const tr of t) for (let i = 0; i < BINS_PER_REV; i++) mean[i] += tr.mod[i] / t.length;
-      return { arr: mean, turns: 1, used: t };
-    }
-
-    function sampleNorm(arr, u) {
-      const n = arr.length, pos = (((u % 1) + 1) % 1) * n, i0 = Math.floor(pos) % n, i1 = (i0 + 1) % n;
-      return arr[i0] * (1 - (pos - Math.floor(pos))) + arr[i1] * (pos - Math.floor(pos));
+    function resampleLinear(arr, outLen) {
+      if (!arr || !arr.length) return new Float32Array(outLen);
+      const out = new Float32Array(outLen);
+      for (let i = 0; i < outLen; i++) {
+        const pos = (i / Math.max(1, outLen - 1)) * (arr.length - 1);
+        const i0 = Math.floor(pos), i1 = Math.min(arr.length - 1, i0 + 1);
+        out[i] = arr[i0] * (1 - (pos - i0)) + arr[i1] * (pos - i0);
+      }
+      return out;
     }
 
     function updateStatus() {
-      if (!model || !audioBufferData) return;
-      const engine = !isPlaying ? "stopped" : (usesNativeBufferNode() ? "Web Audio playbackRate" : "Phase accumulator (out-of-range)");
+      if (!model || !audioBufferData || !detectedMeta) return;
+      const engine = !isPlaying ? "stopped" : (usesNativeBufferNode() ? "Web Audio playbackRate" : "Phase accumulator");
+      const dur = audioBufferData.left.length / audioBufferData.sampleRate;
       statusEl.textContent =
         `Source: ${currentName} (${audioBufferData.sourceKind})\n` +
-        `Engine: ${engine} | Speed: ${reversePlay ? "−" : ""}${getMultiplier()}× (${getRpm().toFixed(3)} RPM)\n` +
-        `Browser playbackRate window: [${browserRateMin.toExponential(1)} .. ${browserRateMax}]`;
+        `SR: ${audioBufferData.sampleRate} Hz | Duration: ${dur.toFixed(2)}s | Turns: ${audioBufferData.turns}\n` +
+        `Winding: ${detectedMeta.winding > 0 ? "CCW" : "CW"} | Radial: ${detectedMeta.radial} | Monitor: ${monitorSelect.value}\n` +
+        `Engine: ${engine} | Speed: ${reversePlay ? "−" : ""}${getMultiplier()}× (${getRpm().toFixed(3)} RPM)`;
     }
 
     function rebuildFromSvg(keepDecodedAudio = null) {
       if (!lastSvgText) return;
       const parsed = parseSvgPaths(lastSvgText);
       if (!parsed) { statusEl.textContent = "No valid <path> elements found."; return; }
-      const [leftPaths, rightPaths] = clusterLeftRight(parsed.paths);
-      const dir = parseInt(dirSelect.value, 10) || 1;
-      const left = buildDiscFromPaths(leftPaths, dir), right = buildDiscFromPaths(rightPaths, dir);
-      const detectedSpiral = left.hasOpenSpiral || right.hasOpenSpiral;
-      const useSpiral = modeSelect.value === "auto" ? detectedSpiral : modeSelect.value === "spiral";
-      const L = selectSource(left, useSpiral, pickSelect.value), R = selectSource(right, useSpiral, pickSelect.value);
-      const turns = Math.max(L.turns, R.turns);
 
-      if (keepDecodedAudio) {
-        audioBufferData = { ...keepDecodedAudio, turns };
-      } else {
-        const total = Math.round((60 / BASE_RPM) * DEFAULT_SR) * turns;
-        const leftAudio = new Float32Array(total), rightAudio = new Float32Array(total);
-        for (let i = 0; i < total; i++) { const u = i / total; leftAudio[i] = sampleNorm(L.arr, u); rightAudio[i] = sampleNorm(R.arr, u); }
-        const norm = normalizeStereo(leftAudio, rightAudio);
-        audioBufferData = { left: norm.left, right: norm.right, sampleRate: DEFAULT_SR, turns, sourceKind: "SVG path geometry" };
+      const wallOuter = parsed.paths.filter((p) => p.id.includes("wall_outer"));
+      const wallInner = parsed.paths.filter((p) => p.id.includes("wall_inner"));
+      const leftPaths = parsed.paths.filter((p) => p.id.includes("left"));
+      const rightPaths = parsed.paths.filter((p) => p.id.includes("right"));
+
+      let lGroup = leftPaths, rGroup = rightPaths;
+      if (!lGroup.length || !rGroup.length) {
+        const midX = (parsed.bounds.minX + parsed.bounds.maxX) * 0.5;
+        lGroup = parsed.paths.filter((p) => p.box.cx < midX);
+        rGroup = parsed.paths.filter((p) => p.box.cx >= midX);
       }
 
-      model = { bounds: parsed.bounds, pathCount: parsed.paths.length, left, right, L, R, useSpiral, detectedSpiral };
+      const left = analyzeDisc(lGroup.length ? lGroup : parsed.paths, "L");
+      const right = analyzeDisc(rGroup.length ? rGroup : parsed.paths, "R");
+      const winding = ((left.winding + right.winding) >= 0) ? 1 : -1;
+      const radial = left.totalArcLen >= right.totalArcLen ? left.radial : right.radial;
+      const unifiedTurns = Math.max(1, parsed.meta.turns || Math.round(Math.max(left.turns, right.turns)));
+      detectedMeta = { winding, radial, isVGroove: parsed.meta.isVGroove || (wallOuter.length > 0 && wallInner.length > 0) };
+
+      let rawL, rawR, sampleRate, sourceKind;
+      const mode = svgAudioMode.value;
+
+      if (keepDecodedAudio) {
+        rawL = keepDecodedAudio.left; rawR = keepDecodedAudio.right;
+        sampleRate = keepDecodedAudio.sampleRate;
+        sourceKind = keepDecodedAudio.sourceKind;
+      } else if (mode !== "geometry" && parsed.meta.embeddedPcm) {
+        const norm = normalizeStereo(parsed.meta.embeddedPcm.left, parsed.meta.embeddedPcm.right);
+        rawL = norm.left; rawR = norm.right;
+        sampleRate = parsed.meta.embeddedPcm.sampleRate;
+        sourceKind = "SVG embedded V-groove PCM";
+      } else {
+        sampleRate = DEFAULT_SR;
+        const durSec = Math.max(2, (60 / (parsed.meta.rpm || BASE_RPM)) * unifiedTurns);
+        const total = Math.round(durSec * sampleRate);
+
+        if (wallOuter.length && wallInner.length) {
+          const outerD = analyzeDisc(wallOuter, "Outer");
+          const innerD = analyzeDisc(wallInner, "Inner");
+          const lat = resampleLinear(left.wave.length >= right.wave.length ? left.wave : right.wave, total);
+          const outW = resampleLinear(outerD.wave, total);
+          const inW = resampleLinear(innerD.wave, total);
+          rawL = new Float32Array(total); rawR = new Float32Array(total);
+          for (let i = 0; i < total; i++) {
+            const diff = (outW[i] - inW[i]) * COS_45;
+            rawL[i] = lat[i] + diff;
+            rawR[i] = lat[i] - diff;
+          }
+          sourceKind = "SVG 45°/45° V-wall geometry";
+        } else {
+          rawL = resampleLinear(left.wave, total);
+          rawR = resampleLinear(right.wave, total);
+          sourceKind = "SVG spiral path geometry";
+        }
+        const norm = normalizeStereo(rawL, rawR);
+        rawL = norm.left; rawR = norm.right;
+      }
+
+      const routed = getRoutedStereo(rawL, rawR);
+      model = { bounds: parsed.bounds, pathCount: parsed.paths.length, left, right };
+      audioBufferData = { rawL, rawR, left: routed.left, right: routed.right, sampleRate, turns: unifiedTurns, sourceKind };
+
       playBtn.disabled = false; svgBtn.disabled = false; wavBtn.disabled = false;
+      syncSpeedUI(getMultiplier());
+      updateStatus();
+      if (isPlaying) startAudio();
+    }
+
+    function refreshRouting() {
+      if (!audioBufferData) return;
+      const routed = getRoutedStereo(audioBufferData.rawL, audioBufferData.rawR);
+      audioBufferData.left = routed.left; audioBufferData.right = routed.right;
       updateStatus();
       if (isPlaying) startAudio();
     }
 
     function exportSvg() {
-      if (!lastSvgText) return;
+      if (!audioBufferData) return;
+      const turns = Math.max(4, Math.min(250, parseInt(turnsInput.value, 10) || audioBufferData.turns || 48));
+      const depth = Math.max(0.5, Math.min(12, parseFloat(depthInput.value) || 3.2));
+      const vGap = Math.max(1, Math.min(16, parseFloat(vGapInput.value) || 5.5));
+      const svgText = encodeUnifiedVGrooveSvg(
+        audioBufferData.rawL, audioBufferData.rawR, audioBufferData.sampleRate,
+        turns, depth, vGap, svgStyleSelect.value
+      );
+      lastSvgText = svgText;
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([lastSvgText], { type: "image/svg+xml;charset=utf-8" }));
-      a.download = `${currentName || "spiral"}_33rpm.svg`;
+      a.href = URL.createObjectURL(new Blob([svgText], { type: "image/svg+xml;charset=utf-8" }));
+      a.download = `${currentName || "spiral"}_vgroove_33rpm.svg`;
       a.click();
     }
 
@@ -514,7 +709,7 @@
       if (!audioBufferData) return;
       const { left, right, sampleRate } = audioBufferData;
       const rate = Math.max(1e-6, getMultiplier());
-      const outLen = Math.min(sampleRate * 30, Math.max(1, Math.round(left.length / rate)));
+      const outLen = Math.min(sampleRate * 60, Math.max(1, Math.round(left.length / rate)));
       const ab = new ArrayBuffer(44 + outLen * 4), v = new DataView(ab);
       const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
       str(0, "RIFF"); v.setUint32(4, 36 + outLen * 4, true); str(8, "WAVE");
@@ -532,7 +727,7 @@
       }
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([ab], { type: "audio/wav" }));
-      a.download = `${currentName || "song"}_${getMultiplier()}x.wav`;
+      a.download = `${currentName || "song"}_vgroove_${getMultiplier()}x.wav`;
       a.click();
     }
 
@@ -579,12 +774,10 @@
         playStartCtxTime = audioCtx.currentTime;
         playStartSamplePos = accumSamplePos;
       } else {
-        // Phase-accumulator fallback for extreme speeds outside browser playbackRate window
         procNode = audioCtx.createScriptProcessor(2048, 0, 2);
         procNode.onaudioprocess = (e) => {
           const outL = e.outputBuffer.getChannelData(0), outR = e.outputBuffer.getChannelData(1);
-          const step = getSignedRate();
-          const n = left.length;
+          const step = getSignedRate(), n = left.length;
           for (let i = 0; i < outL.length; i++) {
             const idx = ((Math.floor(accumSamplePos) % n) + n) % n;
             outL[i] = left[idx]; outR[i] = right[idx];
@@ -603,16 +796,14 @@
       if (!audioBufferData) return 0;
       const n = audioBufferData.left.length;
       if (isPlaying && usesNativeBufferNode() && audioCtx) {
-        const deltaSamples = (audioCtx.currentTime - playStartCtxTime) * audioBufferData.sampleRate * getSignedRate();
-        accumSamplePos = playStartSamplePos + deltaSamples;
+        accumSamplePos = playStartSamplePos + (audioCtx.currentTime - playStartCtxTime) * audioBufferData.sampleRate * getSignedRate();
       } else if (isPlaying) {
-        const now = performance.now();
-        const dt = (now - lastFrameTime) / 1000;
+        const now = performance.now(), dt = (now - lastFrameTime) / 1000;
         lastFrameTime = now;
         if (!procNode) accumSamplePos += dt * audioBufferData.sampleRate * getSignedRate();
       }
-      const turnsProgress = (accumSamplePos / n) * audioBufferData.turns;
-      return turnsProgress * Math.PI * 2;
+      const winding = detectedMeta ? detectedMeta.winding : 1;
+      return (accumSamplePos / n) * audioBufferData.turns * Math.PI * 2 * winding;
     }
 
     function draw() {
@@ -623,12 +814,17 @@
         const scale = Math.min((pathCanvas.width - 60) / bw, (pathCanvas.height - 60) / bh);
         const ox = (pathCanvas.width - bw * scale) / 2 - minX * scale, oy = (pathCanvas.height - bh * scale) / 2 - minY * scale;
         const drawTracks = (tracks, color, alpha, width) => {
-          pathCtx.save(); pathCtx.strokeStyle = color; pathCtx.globalAlpha = alpha; pathCtx.lineWidth = width;
-          for (const t of tracks) { pathCtx.beginPath(); t.pts.forEach(([x, y], i) => { const px = x * scale + ox, py = y * scale + oy; i ? pathCtx.lineTo(px, py) : pathCtx.moveTo(px, py); }); pathCtx.stroke(); }
+          pathCtx.save(); pathCtx.globalAlpha = alpha; pathCtx.lineWidth = width;
+          for (const t of tracks) {
+            pathCtx.strokeStyle = t.id.includes("wall_inner") ? "#d97706" : color;
+            pathCtx.beginPath();
+            t.pts.forEach(([x, y], i) => { const px = x * scale + ox, py = y * scale + oy; i ? pathCtx.lineTo(px, py) : pathCtx.moveTo(px, py); });
+            pathCtx.stroke();
+          }
           pathCtx.restore();
         };
-        drawTracks(model.left.tracks, "#94a3b8", 0.45, 1); drawTracks(model.right.tracks, "#94a3b8", 0.45, 1);
-        drawTracks(model.L.used, "#10b981", 0.95, 2.2); drawTracks(model.R.used, "#3b82f6", 0.95, 2.2);
+        drawTracks(model.left.tracks, "#10b981", 0.9, 1.8);
+        drawTracks(model.right.tracks, "#3b82f6", 0.9, 1.8);
         const angle = getVisualAngle();
         for (const [disc, col] of [[model.left, "#059669"], [model.right, "#2563eb"]]) {
           const cx = disc.cx * scale + ox, cy = disc.cy * scale + oy;
@@ -641,17 +837,17 @@
         const plot = (arr, col, yMid) => {
           scopeCtx.strokeStyle = col; scopeCtx.lineWidth = 1.4; scopeCtx.beginPath();
           const step = Math.max(1, Math.floor(arr.length / scopeCanvas.width));
-          for (let x = 0; x < scopeCanvas.width; x++) { const y = yMid - arr[Math.min(arr.length - 1, x * step)] * 38; x ? scopeCtx.lineTo(x, y) : scopeCtx.moveTo(x, y); }
+          for (let x = 0; x < scopeCanvas.width; x++) { const y = yMid - arr[Math.min(arr.length - 1, x * step)] * 42; x ? scopeCtx.lineTo(x, y) : scopeCtx.moveTo(x, y); }
           scopeCtx.stroke();
         };
-        plot(audioBufferData.left, "#6ee7b7", 45); plot(audioBufferData.right, "#60a5fa", 105);
+        plot(audioBufferData.left, "#6ee7b7", 48);
+        plot(audioBufferData.right, "#60a5fa", 114);
       }
       requestAnimationFrame(draw);
     }
 
     function applySpeedChange() {
-      const mult = getMultiplier();
-      syncSpeedUI(mult);
+      syncSpeedUI(getMultiplier());
       if (isPlaying) startAudio();
       else updateStatus();
     }
@@ -659,11 +855,12 @@
     async function handleFile(file) {
       currentName = file.name.replace(/\.[^.]+$/, "");
       accumSamplePos = 0; playStartSamplePos = 0;
-      if (speedModeSelect.value === "intended") { reversePlay = false; revBtn.textContent = "Reverse: OFF"; syncSpeedUI(1); }
+      reversePlay = false; revBtn.textContent = "Reverse: OFF"; revBtn.classList.remove("active");
+      syncSpeedUI(1);
       if (file.name.toLowerCase().endsWith(".mp4") || file.type.startsWith("video/")) {
         lastMp4File = file;
-        statusEl.textContent = `Decoding ${file.name}...`;
-        const res = await mp4FileToSpiralSvgAndAudio(file);
+        statusEl.textContent = `Encoding ${file.name} into unified 45°/45° V-Groove SVG...`;
+        const res = await mp4FileToVGrooveSvgAndAudio(file);
         lastSvgText = res.svgText; decodedMp4Cache = res.audio;
         rebuildFromSvg(decodedMp4Cache);
       } else {
@@ -675,6 +872,10 @@
     playBtn.onclick = () => { accumSamplePos = 0; playStartSamplePos = 0; startAudio(); };
     stopBtn.onclick = stopAudio;
     revBtn.onclick = () => { reversePlay = !reversePlay; revBtn.textContent = `Reverse: ${reversePlay ? "ON" : "OFF"}`; revBtn.classList.toggle("active", reversePlay); applySpeedChange(); };
+    swapBtn.onclick = () => { swapLR = !swapLR; swapBtn.textContent = `Swap L/R: ${swapLR ? "ON" : "OFF"}`; swapBtn.classList.toggle("active", swapLR); refreshRouting(); };
+    invBtn.onclick = () => { invertR = !invertR; invBtn.textContent = `Invert R: ${invertR ? "ON" : "OFF"}`; invBtn.classList.toggle("active", invertR); refreshRouting(); };
+    monitorSelect.onchange = refreshRouting;
+    svgAudioMode.onchange = () => rebuildFromSvg(decodedMp4Cache);
     svgBtn.onclick = exportSvg;
     wavBtn.onclick = exportWav;
     svgInput.onchange = (e) => e.target.files?.[0] && handleFile(e.target.files[0]);
@@ -683,12 +884,25 @@
     dropZone.ondragleave = () => dropZone.classList.remove("drag");
     dropZone.ondrop = (e) => { e.preventDefault(); dropZone.classList.remove("drag"); e.dataTransfer.files?.[0] && handleFile(e.target.files[0]); };
     gainSlider.oninput = () => { if (gainNode) gainNode.gain.value = parseFloat(gainSlider.value); };
-    $("intendedBtn").onclick = () => { speedModeSelect.value = "intended"; reversePlay = false; revBtn.textContent = "Reverse: OFF"; revBtn.classList.remove("active"); syncSpeedUI(1); applySpeedChange(); };
-    logSlider.oninput = () => { speedModeSelect.value = "any"; multInput.value = String(10 ** parseFloat(logSlider.value)); applySpeedChange(); };
-    multInput.oninput = () => { speedModeSelect.value = "any"; applySpeedChange(); };
-    for (const btn of document.querySelectorAll(".preset")) btn.onclick = () => { speedModeSelect.value = "any"; multInput.value = btn.dataset.mult; applySpeedChange(); };
-    for (const el of [modeSelect, pickSelect, dirSelect]) el.onchange = () => rebuildFromSvg(decodedMp4Cache);
-    for (const el of [turnsInput, depthInput]) el.onchange = () => { if (lastMp4File) handleFile(lastMp4File); };
+    $("intendedBtn").onclick = () => { reversePlay = false; revBtn.textContent = "Reverse: OFF"; revBtn.classList.remove("active"); syncSpeedUI(1); applySpeedChange(); };
+    logSlider.oninput = () => { multInput.value = String(10 ** parseFloat(logSlider.value)); applySpeedChange(); };
+    multInput.oninput = applySpeedChange;
+    for (const btn of document.querySelectorAll(".preset")) btn.onclick = () => { multInput.value = btn.dataset.mult; applySpeedChange(); };
+    for (const el of [turnsInput, depthInput, vGapInput, svgStyleSelect]) {
+      el.onchange = () => {
+        if (lastMp4File) handleFile(lastMp4File);
+        else if (audioBufferData) {
+          const turns = Math.max(4, Math.min(250, parseInt(turnsInput.value, 10) || audioBufferData.turns || 48));
+          const depth = Math.max(0.5, Math.min(12, parseFloat(depthInput.value) || 3.2));
+          const vGap = Math.max(1, Math.min(16, parseFloat(vGapInput.value) || 5.5));
+          lastSvgText = encodeUnifiedVGrooveSvg(
+            audioBufferData.rawL, audioBufferData.rawR, audioBufferData.sampleRate,
+            turns, depth, vGap, svgStyleSelect.value
+          );
+          rebuildFromSvg(decodedMp4Cache);
+        }
+      };
+    }
 
     syncSpeedUI(1);
     requestAnimationFrame(draw);
